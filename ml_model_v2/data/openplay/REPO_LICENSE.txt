@@ -1,0 +1,7 @@
+You may share and adapt the data for any purpose as long as you give credit:
+
+    openplay (Noah Bair), https://github.com/nlbair/openplay
+
+The underlying match event data was collected from public match pages. 
+
+Rights holders who want material removed can email noahlbair@gmail.com.

@@ -1,0 +1,70 @@
+match_id,comp,season,date,home_team,away_team,in_v1_scope,issue,detail
+899244,afcon,2015,2015-01-17,Equatorial Guinea,Congo,True,lineup_incomplete,team 5449 has 10 starters listed
+899246,afcon,2015,2015-01-25,Gabon,Equatorial Guinea,True,lineup_incomplete,team 5449 has 10 starters listed
+899249,afcon,2015,2015-01-21,Equatorial Guinea,Burkina Faso,True,lineup_incomplete,team 5449 has 10 starters listed
+899251,afcon,2015,2015-01-18,Tunisia,Cabo Verde,True,lineup_incomplete,team 2555 has 10 starters listed
+899252,afcon,2015,2015-01-26,Cabo Verde,Zambia,True,lineup_incomplete,team 2555 has 9 starters listed
+899254,afcon,2015,2015-01-22,Cabo Verde,DR Congo,True,lineup_incomplete,team 2555 has 10 starters listed
+928045,afcon,2015,2015-02-07,DR Congo,Equatorial Guinea,True,lineup_incomplete,team 960 has 8 starters listed
+928045,afcon,2015,2015-02-07,DR Congo,Equatorial Guinea,True,lineup_incomplete,team 5449 has 6 starters listed
+1369691,afcon,2019,2019-06-22,Guinea,Madagascar,True,lineup_incomplete,team 1151 has 10 starters listed
+1783957,afcon,2023,2024-01-21,Zambia,Tanzania,True,score_differs_from_events,"official 1-1, events 0-1"
+1485441,eng,2021,2021-03-02,Man City,Wolves,True,score_differs_from_events,"official 4-1, events 1-0"
+1485441,eng,2021,2021-03-02,Man City,Wolves,True,few_events,"853 events, season median 1597"
+1549615,eng,2122,2021-10-17,Newcastle,Tottenham,True,score_differs_from_events,"official 2-3, events 1-3"
+1549615,eng,2122,2021-10-17,Newcastle,Tottenham,True,few_events,"725 events, season median 1557"
+862081,esp,1415,2014-09-28,Cordoba,Espanyol,True,few_events,"674 events, season median 1526"
+862190,esp,1415,2014-10-26,Espanyol,Deportivo,True,few_events,"767 events, season median 1526"
+824244,fra,1415,2014-08-09,Evian,Caen,True,lineup_incomplete,team 2327 has 10 starters listed
+824384,fra,1415,2015-01-09,Montpellier,Marseille,True,score_differs_from_events,"official 2-1, events 1-0"
+824384,fra,1415,2015-01-09,Montpellier,Marseille,True,few_events,"799 events, season median 1552"
+824396,fra,1415,2015-01-10,Nice,Lorient,True,lineup_incomplete,team 146 has 10 starters listed
+824435,fra,1415,2015-02-15,Lorient,Lyon,True,lineup_incomplete,team 228 has 10 starters listed
+824462,fra,1415,2014-12-20,Lorient,Nantes,True,lineup_incomplete,team 146 has 10 starters listed
+824495,fra,1415,2014-11-22,Lorient,Lens,True,lineup_incomplete,team 146 has 10 starters listed
+824583,fra,1415,2015-03-15,Marseille,Lyon,True,few_events,"693 events, season median 1552"
+824605,fra,1415,2015-03-22,Lens,Marseille,True,score_differs_from_events,"official 0-4, events 0-0"
+824605,fra,1415,2015-03-22,Lens,Marseille,True,few_events,"733 events, season median 1552"
+824612,fra,1415,2015-04-05,Marseille,PSG,True,score_differs_from_events,"official 2-3, events 2-1"
+824612,fra,1415,2015-04-05,Marseille,PSG,True,few_events,"698 events, season median 1552"
+960592,fra,1516,2015-08-09,Lyon,Lorient,True,lineup_incomplete,team 146 has 10 starters listed
+960611,fra,1516,2015-08-23,Lorient,Saint-Etienne,True,lineup_incomplete,team 146 has 10 starters listed
+960704,fra,1516,2015-11-21,Troyes,Lille,True,lineup_incomplete,team 607 has 10 starters listed
+960879,fra,1516,2016-05-01,Angers,Marseille,True,lineup_incomplete,team 249 has 10 starters listed
+1076071,fra,1617,2016-09-18,Marseille,Lyon,True,lineup_incomplete,team 249 has 10 starters listed
+1076144,fra,1617,2016-10-23,PSG,Marseille,True,lineup_incomplete,team 249 has 10 starters listed
+1076165,fra,1617,2016-12-21,SC Bastia,Marseille,True,lineup_incomplete,team 249 has 10 starters listed
+1076205,fra,1617,2017-01-15,Marseille,Monaco,True,lineup_incomplete,team 249 has 10 starters listed
+1076231,fra,1617,2017-01-22,Lyon,Marseille,True,lineup_incomplete,team 249 has 10 starters listed
+1076238,fra,1617,2017-02-03,Metz,Marseille,True,lineup_incomplete,team 249 has 10 starters listed
+1076395,fra,1617,2017-02-26,Marseille,PSG,True,lineup_incomplete,team 249 has 10 starters listed
+1190777,fra,1718,2017-09-17,Amiens,Marseille,True,lineup_incomplete,team 249 has 10 starters listed
+1190795,fra,1718,2017-10-01,Nice,Marseille,True,lineup_incomplete,team 249 has 10 starters listed
+1190842,fra,1718,2017-11-19,Bordeaux,Marseille,True,lineup_incomplete,team 249 has 10 starters listed
+1190859,fra,1718,2017-12-03,Montpellier,Marseille,True,lineup_incomplete,team 249 has 10 starters listed
+1191032,fra,1718,2018-04-08,Metz,Lyon,True,lineup_incomplete,team 314 has 10 starters listed
+1911525,fra,2526,2026-05-17,Nantes,Toulouse,True,few_events,"410 events, season median 1534"
+834826,ger,1415,2015-02-07,Stuttgart,Bayern,True,score_differs_from_events,"official 0-2, events 0-1"
+834826,ger,1415,2015-02-07,Stuttgart,Bayern,True,few_events,"772 events, season median 1622"
+834845,ger,1415,2015-05-02,Leverkusen,Bayern,True,lineup_incomplete,team 37 has 10 starters listed
+1834391,ger,2425,2025-02-09,Holstein Kiel,Bochum,True,score_differs_from_events,"official 2-2, events 0-0"
+1834391,ger,2425,2025-02-09,Holstein Kiel,Bochum,True,few_events,"22 events, season median 1568"
+1834511,ger,2425,2024-12-14,Union Berlin,Bochum,True,score_differs_from_events,"official 0-2, events 1-1"
+1834982,ita,2425,2024-11-02,Monza,AC Milan,True,lineup_incomplete,team 269 has 10 starters listed
+885826,uel,1415,2014-09-18,Lille,FC Krasnodar,True,score_differs_from_events,"official 1-1, events 0-1"
+885826,uel,1415,2014-09-18,Lille,FC Krasnodar,True,few_events,"753 events, season median 1576"
+885838,uel,1415,2014-09-18,Young Boys,Slovan Bratislava,True,lineup_incomplete,team 698 has 10 starters listed
+885841,uel,1415,2014-10-02,Slovan Bratislava,Napoli,True,lineup_incomplete,team 698 has 10 starters listed
+885844,uel,1415,2014-11-06,Sparta Prague,Slovan Bratislava,True,lineup_incomplete,team 698 has 10 starters listed
+885846,uel,1415,2014-11-27,Slovan Bratislava,Young Boys,True,lineup_incomplete,team 698 has 10 starters listed
+885849,uel,1415,2014-12-11,Napoli,Slovan Bratislava,True,lineup_incomplete,team 698 has 10 starters listed
+885889,uel,1415,2014-10-02,Dinamo Minsk,Fiorentina,True,score_differs_from_events,"official 0-3, events 0-1"
+885889,uel,1415,2014-10-02,Dinamo Minsk,Fiorentina,True,few_events,"844 events, season median 1576"
+885904,uel,1415,2014-11-06,Lokeren,Trabzonspor,True,lineup_incomplete,team 234 has 10 starters listed
+885907,uel,1415,2014-11-27,Lokeren,Legia Warszawa,True,lineup_incomplete,team 234 has 10 starters listed
+1018213,uel,1516,2015-09-17,FC Groningen,Marseille,True,lineup_incomplete,team 249 has 10 starters listed
+1239117,uel,1718,2017-11-23,Konyaspor,Marseille,True,lineup_incomplete,team 249 has 10 starters listed
+1592276,uel,2122,2021-12-09,West Ham,Dinamo Zagreb,True,score_differs_from_events,"official 0-1, events 0-0"
+1592276,uel,2122,2021-12-09,West Ham,Dinamo Zagreb,True,few_events,"9 events, season median 1604"
+1249936,wc,2018,2018-06-23,Germany,Sweden,True,lineup_incomplete,team 344 has 10 starters listed
+1249937,wc,2018,2018-06-27,Mexico,Sweden,True,lineup_incomplete,team 972 has 10 starters listed

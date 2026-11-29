@@ -92,12 +92,21 @@ func main() {
 			secure.GET("/matches", matchHandler.GetAllMatches)
 			secure.GET("/matches/:id", matchHandler.GetMatchByID)
 
-			// Матчи: запись (admin, operator) — RoleMiddleware ПЕРЕД хендлером
-			secure.POST("/matches", middleware.RoleMiddleware("admin", "operator"), matchHandler.CreateMatch)
+			// Матчи: создание (admin, operator, analyst — аналитик создаёт и настраивает матчи для анализа)
+			secure.POST("/matches", middleware.RoleMiddleware("admin", "operator", "analyst"), matchHandler.CreateMatch)
+			// Матчи: официальное редактирование протокола/счёта и удаление (admin, operator)
 			secure.PUT("/matches/:id", middleware.RoleMiddleware("admin", "operator"), matchHandler.UpdateMatch)
 			secure.DELETE("/matches/:id", middleware.RoleMiddleware("admin", "operator"), matchHandler.DeleteMatch)
 
-			// Прогнозы ИИ (operator, analyst, admin)
+			// Аналитическая настройка параметров матча по датасету ML v3 (admin, analyst)
+			secure.PUT("/matches/:id/analysis", middleware.RoleMiddleware("admin", "analyst"), matchHandler.ConfigureMatchAnalysis)
+
+			// Справочники датасета ML v3 (команды, рейтинги Elo, составы, FPL)
+			secure.GET("/ml/teams", predictHandler.GetMLTeams)
+			secure.GET("/ml/teams/:name/profile", middleware.RoleMiddleware("admin", "analyst"), predictHandler.GetMLTeamProfile)
+
+			// Прогнозы ИИ (ML v3): симуляция (admin, analyst) и расчёт/пересчёт по матчу (admin, operator, analyst)
+			secure.POST("/predict/simulate", middleware.RoleMiddleware("admin", "analyst"), predictHandler.SimulatePrediction)
 			secure.POST("/predict/:id", middleware.RoleMiddleware("admin", "operator", "analyst"), predictHandler.GetPrediction)
 
 			// Админские route

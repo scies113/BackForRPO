@@ -44,9 +44,26 @@ const API = {
         return this._delete(`/matches/${id}`);
     },
 
-    // ─────── Прогнозы ИИ ───────
-    async getPrediction(matchId) {
-        return this._post(`/predict/${matchId}`);
+    async configureMatchAnalysis(id, config) {
+        return this._put(`/matches/${id}/analysis`, config);
+    },
+
+    // ─────── Справочники ML v3 ───────
+    async getMLTeams() {
+        return this._get('/ml/teams');
+    },
+
+    async getMLTeamProfile(teamName) {
+        return this._get(`/ml/teams/${encodeURIComponent(teamName)}/profile`);
+    },
+
+    // ─────── Прогнозы ИИ (ML v3) ───────
+    async getPrediction(matchId, payload = null) {
+        return this._post(`/predict/${matchId}`, payload);
+    },
+
+    async simulatePrediction(config) {
+        return this._post('/predict/simulate', config);
     },
 
     // ─────── Аудит ───────

@@ -20,7 +20,7 @@ func NewMatchHandler() *MatchHandler {
 
 // CreateMatch godoc
 // @Summary Создание матча
-// @Description Создание нового матча (доступно: admin, operator)
+// @Description Создание нового матча (доступно: admin, operator, analyst)
 // @Tags matches
 // @Accept json
 // @Produce json
@@ -181,4 +181,52 @@ func (h *MatchHandler) DeleteMatch(c *gin.Context) {
 	}
 
 	errors.RespondWithSuccess(c, http.StatusOK, gin.H{"message": "Матч удалён"})
+}
+
+// ConfigureMatchAnalysis godoc
+// @Summary Аналитическая настройка матча по датасету ML v3
+// @Description Полная настройка параметров матча (хозяин/гость, стартовый XI, схема, Elo/xG-Elo, травмы, дисквалификации, отдых, погода, FPL). Доступно: admin, analyst
+// @Tags matches
+// @Accept json
+// @Produce json
+// @Param id path int true "ID матча"
+// @Param input body model.MatchAnalysisConfig true "Аналитическая конфигурация матча"
+// @Success 200 {object} map[string]interface{} "Параметры матча сохранены"
+// @Failure 400 {object} map[string]interface{} "Ошибка валидации"
+// @Failure 401 {object} map[string]interface{} "Не авторизован"
+// @Failure 403 {object} map[string]interface{} "Недостаточно прав"
+// @Failure 404 {object} map[string]interface{} "Матч не найден"
+// @Security BearerAuth
+// @Router /api/matches/{id}/analysis [put]
+func (h *MatchHandler) ConfigureMatchAnalysis(c *gin.Context) {
+	idStr := c.Param("id")
+	id, err := strconv.ParseUint(idStr, 10, 32)
+	if err != nil {
+		errors.RespondWithError(c, errors.NewAppError(
+			errors.INVALID_INPUT, "Некорректный ID матча", http.StatusBadRequest,
+		))
+		return
+	}
+
+	var cfg model.MatchAnalysisConfig
+	if err := c.ShouldBindJSON(&cfg); err != nil {
+		errors.RespondWithError(c, errors.NewAppErrorWithDetails(
+			errors.INVALID_INPUT, "Некорректные аналитические параметры матча", http.StatusBadRequest, err.Error(),
+		))
+		return
+	}
+
+	userID, _ := c.Get("userID")
+	userName, _ := c.Get("userName")
+
+	updated, err := h.service.ConfigureMatchAnalysis(uint(id), &cfg, userID.(uint), userName.(string))
+	if err != nil {
+		errors.RespondWithError(c, err)
+		return
+	}
+
+	errors.RespondWithSuccess(c, http.StatusOK, gin.H{
+		"message": "Аналитические параметры матча сохранены",
+		"match":   updated,
+	})
 }

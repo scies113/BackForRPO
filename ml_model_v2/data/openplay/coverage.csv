@@ -1,0 +1,166 @@
+comp,competition,season,in_v1_scope,matches_played,matches_with_events,gaps,coverage_pct,matches_with_data_issues
+afcon,Africa Cup of Nations,2015,True,32,32,0,100.0,7
+afcon,Africa Cup of Nations,2017,False,32,0,32,0.0,0
+afcon,Africa Cup of Nations,2019,True,52,52,0,100.0,1
+afcon,Africa Cup of Nations,2021,True,52,52,0,100.0,0
+afcon,Africa Cup of Nations,2023,True,52,52,0,100.0,1
+afcon,Africa Cup of Nations,2025,True,52,52,0,100.0,0
+asian,AFC Asian Cup,2015,False,32,0,32,0.0,0
+asian,AFC Asian Cup,2019,False,51,0,51,0.0,0
+asian,AFC Asian Cup,2023,False,51,0,51,0.0,0
+bunq,Bundesliga Relegation Playoff,1415,False,2,0,2,0.0,0
+bunq,Bundesliga Relegation Playoff,1516,False,2,0,2,0.0,0
+bunq,Bundesliga Relegation Playoff,1617,False,2,0,2,0.0,0
+bunq,Bundesliga Relegation Playoff,1718,False,2,2,0,100.0,0
+bunq,Bundesliga Relegation Playoff,1819,False,2,2,0,100.0,0
+bunq,Bundesliga Relegation Playoff,1920,False,2,2,0,100.0,0
+bunq,Bundesliga Relegation Playoff,2021,False,2,2,0,100.0,0
+bunq,Bundesliga Relegation Playoff,2122,False,2,2,0,100.0,0
+bunq,Bundesliga Relegation Playoff,2223,False,2,0,2,0.0,0
+bunq,Bundesliga Relegation Playoff,2324,False,2,0,2,0.0,0
+bunq,Bundesliga Relegation Playoff,2425,False,2,0,2,0.0,0
+bunq,Bundesliga Relegation Playoff,2526,False,2,0,2,0.0,0
+cnl,CONCACAF Nations League,1920,False,106,0,106,0.0,0
+cnl,CONCACAF Nations League,2223,False,106,0,106,0.0,0
+cnl,CONCACAF Nations League,2324,False,103,0,103,0.0,0
+cnl,CONCACAF Nations League,2425,False,110,0,110,0.0,0
+conf,FIFA Confederations Cup,2017,False,16,0,16,0.0,0
+copa,Copa America,2015,True,26,26,0,100.0,0
+copa,Copa America,2016,False,34,0,34,0.0,0
+copa,Copa America,2019,True,26,26,0,100.0,0
+copa,Copa America,2021,False,28,0,28,0.0,0
+copa,Copa America,2024,True,32,32,0,100.0,0
+cwc,FIFA Club World Cup,2014,False,8,0,8,0.0,0
+cwc,FIFA Club World Cup,2015,False,8,0,8,0.0,0
+cwc,FIFA Club World Cup,2016,False,8,0,8,0.0,0
+cwc,FIFA Club World Cup,2017,False,8,0,8,0.0,0
+cwc,FIFA Club World Cup,2018,False,8,0,8,0.0,0
+cwc,FIFA Club World Cup,2019,False,8,1,7,12.5,0
+cwc,FIFA Club World Cup,2022,False,7,0,7,0.0,0
+cwc,FIFA Club World Cup,2023,False,7,0,7,0.0,0
+cwc,FIFA Club World Cup,2025,True,63,63,0,100.0,0
+eng,Premier League,1415,True,380,380,0,100.0,0
+eng,Premier League,1516,True,380,380,0,100.0,0
+eng,Premier League,1617,True,380,380,0,100.0,0
+eng,Premier League,1718,True,380,380,0,100.0,0
+eng,Premier League,1819,True,380,380,0,100.0,0
+eng,Premier League,1920,True,380,379,1,99.74,0
+eng,Premier League,2021,True,380,380,0,100.0,1
+eng,Premier League,2122,True,380,377,3,99.21,1
+eng,Premier League,2223,True,380,380,0,100.0,0
+eng,Premier League,2324,True,380,380,0,100.0,0
+eng,Premier League,2425,True,380,380,0,100.0,0
+eng,Premier League,2526,True,380,380,0,100.0,0
+esp,La Liga,1415,True,380,380,0,100.0,2
+esp,La Liga,1516,True,380,380,0,100.0,0
+esp,La Liga,1617,True,380,380,0,100.0,0
+esp,La Liga,1718,True,380,380,0,100.0,0
+esp,La Liga,1819,True,380,380,0,100.0,0
+esp,La Liga,1920,True,380,380,0,100.0,0
+esp,La Liga,2021,True,380,380,0,100.0,0
+esp,La Liga,2122,True,380,379,1,99.74,0
+esp,La Liga,2223,True,380,380,0,100.0,0
+esp,La Liga,2324,True,380,380,0,100.0,0
+esp,La Liga,2425,True,380,380,0,100.0,0
+esp,La Liga,2526,True,380,380,0,100.0,0
+euro,UEFA European Championship,2016,True,51,51,0,100.0,0
+euro,UEFA European Championship,2020,True,51,51,0,100.0,0
+euro,UEFA European Championship,2024,True,51,51,0,100.0,0
+fra,Ligue 1,1415,True,380,380,0,100.0,9
+fra,Ligue 1,1516,True,380,380,0,100.0,4
+fra,Ligue 1,1617,True,379,379,0,100.0,7
+fra,Ligue 1,1718,True,380,380,0,100.0,5
+fra,Ligue 1,1819,True,380,380,0,100.0,0
+fra,Ligue 1,1920,True,279,279,0,100.0,0
+fra,Ligue 1,2021,True,380,380,0,100.0,0
+fra,Ligue 1,2122,True,380,375,5,98.68,0
+fra,Ligue 1,2223,True,380,379,1,99.74,0
+fra,Ligue 1,2324,True,306,305,1,99.67,0
+fra,Ligue 1,2425,True,306,306,0,100.0,0
+fra,Ligue 1,2526,True,306,306,0,100.0,1
+ger,Bundesliga,1415,True,306,306,0,100.0,2
+ger,Bundesliga,1516,True,306,306,0,100.0,0
+ger,Bundesliga,1617,True,306,306,0,100.0,0
+ger,Bundesliga,1718,True,306,306,0,100.0,0
+ger,Bundesliga,1819,True,306,306,0,100.0,0
+ger,Bundesliga,1920,True,306,306,0,100.0,0
+ger,Bundesliga,2021,True,306,306,0,100.0,0
+ger,Bundesliga,2122,True,306,306,0,100.0,0
+ger,Bundesliga,2223,True,306,304,2,99.35,0
+ger,Bundesliga,2324,True,306,306,0,100.0,0
+ger,Bundesliga,2425,True,306,306,0,100.0,2
+ger,Bundesliga,2526,True,306,306,0,100.0,0
+ita,Serie A,1415,True,380,380,0,100.0,0
+ita,Serie A,1516,True,380,380,0,100.0,0
+ita,Serie A,1617,True,380,380,0,100.0,0
+ita,Serie A,1718,True,380,380,0,100.0,0
+ita,Serie A,1819,True,380,380,0,100.0,0
+ita,Serie A,1920,True,380,380,0,100.0,0
+ita,Serie A,2021,True,380,380,0,100.0,0
+ita,Serie A,2122,True,380,374,6,98.42,0
+ita,Serie A,2223,True,381,375,6,98.43,0
+ita,Serie A,2324,True,380,380,0,100.0,0
+ita,Serie A,2425,True,380,380,0,100.0,1
+ita,Serie A,2526,True,380,380,0,100.0,0
+l1q,Ligue 1 Relegation Playoff,1617,False,2,0,2,0.0,0
+l1q,Ligue 1 Relegation Playoff,1718,False,4,0,4,0.0,0
+l1q,Ligue 1 Relegation Playoff,1819,False,4,0,4,0.0,0
+l1q,Ligue 1 Relegation Playoff,2021,False,4,0,4,0.0,0
+l1q,Ligue 1 Relegation Playoff,2122,False,4,0,4,0.0,0
+l1q,Ligue 1 Relegation Playoff,2324,False,4,0,4,0.0,0
+l1q,Ligue 1 Relegation Playoff,2425,False,4,0,4,0.0,0
+l1q,Ligue 1 Relegation Playoff,2526,False,4,0,4,0.0,0
+nla,UEFA Nations League A,1819,True,28,28,0,100.0,0
+nla,UEFA Nations League A,2021,True,52,51,1,98.08,0
+nla,UEFA Nations League A,2223,True,52,42,10,80.77,0
+nla,UEFA Nations League A,2425,True,60,60,0,100.0,0
+nlb,UEFA Nations League B,1819,True,24,24,0,100.0,0
+nlb,UEFA Nations League B,2021,True,48,47,1,97.92,0
+nlb,UEFA Nations League B,2223,True,42,42,0,100.0,0
+nlb,UEFA Nations League B,2425,True,48,48,0,100.0,0
+oly,Olympic Games (men),2016,False,32,0,32,0.0,0
+oly,Olympic Games (men),2024,False,32,0,32,0.0,0
+ucl,UEFA Champions League,1415,True,125,125,0,100.0,0
+ucl,UEFA Champions League,1516,True,125,125,0,100.0,0
+ucl,UEFA Champions League,1617,True,125,125,0,100.0,0
+ucl,UEFA Champions League,1718,True,125,125,0,100.0,0
+ucl,UEFA Champions League,1819,True,125,125,0,100.0,0
+ucl,UEFA Champions League,1920,True,119,119,0,100.0,0
+ucl,UEFA Champions League,2021,True,125,125,0,100.0,0
+ucl,UEFA Champions League,2122,True,125,125,0,100.0,0
+ucl,UEFA Champions League,2223,True,125,125,0,100.0,0
+ucl,UEFA Champions League,2324,True,125,125,0,100.0,0
+ucl,UEFA Champions League,2425,True,189,189,0,100.0,0
+ucl,UEFA Champions League,2526,True,189,189,0,100.0,0
+uecl,UEFA Conference League,2122,False,141,0,141,0.0,0
+uecl,UEFA Conference League,2223,False,141,0,141,0.0,0
+uecl,UEFA Conference League,2324,False,141,0,141,0.0,0
+uecl,UEFA Conference League,2425,False,153,0,153,0.0,0
+uecl,UEFA Conference League,2526,False,153,0,153,0.0,0
+uel,UEFA Europa League,1415,True,205,205,0,100.0,9
+uel,UEFA Europa League,1516,True,205,205,0,100.0,1
+uel,UEFA Europa League,1617,True,205,205,0,100.0,0
+uel,UEFA Europa League,1718,True,205,205,0,100.0,1
+uel,UEFA Europa League,1819,True,205,205,0,100.0,0
+uel,UEFA Europa League,1920,True,197,197,0,100.0,0
+uel,UEFA Europa League,2021,True,205,204,1,99.51,0
+uel,UEFA Europa League,2122,True,139,139,0,100.0,1
+uel,UEFA Europa League,2223,True,141,141,0,100.0,0
+uel,UEFA Europa League,2324,True,141,141,0,100.0,0
+uel,UEFA Europa League,2425,True,189,189,0,100.0,0
+uel,UEFA Europa League,2526,True,189,189,0,100.0,0
+usc,UEFA Super Cup,1415,True,1,1,0,100.0,0
+usc,UEFA Super Cup,1516,True,1,1,0,100.0,0
+usc,UEFA Super Cup,1617,True,1,1,0,100.0,0
+usc,UEFA Super Cup,1718,True,1,1,0,100.0,0
+usc,UEFA Super Cup,1819,True,1,1,0,100.0,0
+usc,UEFA Super Cup,1920,True,1,1,0,100.0,0
+usc,UEFA Super Cup,2021,True,1,1,0,100.0,0
+usc,UEFA Super Cup,2122,True,1,1,0,100.0,0
+usc,UEFA Super Cup,2223,True,1,1,0,100.0,0
+usc,UEFA Super Cup,2324,True,1,1,0,100.0,0
+usc,UEFA Super Cup,2425,True,1,1,0,100.0,0
+usc,UEFA Super Cup,2526,True,1,1,0,100.0,0
+wc,FIFA World Cup,2018,True,64,64,0,100.0,2
+wc,FIFA World Cup,2022,True,64,64,0,100.0,0
+wc,FIFA World Cup,2026,True,104,104,0,100.0,0

@@ -3,11 +3,34 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Прогнозы ИИ — FootballStats</title>
-    <meta name="description" content="AI-прогнозы для футбольных матчей с вероятностями исходов.">
+    <title>Прогнозы ИИ (ML v3) — FootballStats</title>
+    <meta name="description" content="AI-прогнозы ML v3 с полной аналитической настройкой матча: хозяин/гость, стартовые составы, Elo, травмы, погода и FPL.">
     <link rel="stylesheet" href="/static/css/styles.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .analyst-panel { background: var(--card-bg, #161b26); border: 1px solid var(--border, rgba(255,255,255,.1)); border-radius: 16px; padding: 24px; margin-bottom: 28px; }
+        .analyst-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+        .analyst-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 16px; }
+        .analyst-box { background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 14px; }
+        .analyst-box h4 { margin: 0 0 10px 0; font-size: .92rem; color: var(--text2, #94a3b8); display: flex; align-items: center; gap: 8px; }
+        .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+        .field-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+        .field label { display: block; font-size: .78rem; color: var(--text3, #94a3b8); margin-bottom: 4px; }
+        .field input, .field select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14); background: rgba(15,23,42,.8); color: #fff; font-size: .88rem; }
+        .toggle-row { display: flex; flex-wrap: wrap; gap: 16px; margin: 10px 0; font-size: .88rem; color: var(--text2, #cbd5e1); }
+        .toggle-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+        .squad-list { max-height: 220px; overflow-y: auto; border: 1px solid rgba(255,255,255,.08); border-radius: 8px; padding: 6px; background: rgba(0,0,0,.2); }
+        .player-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; padding: 5px 6px; border-bottom: 1px solid rgba(255,255,255,.05); font-size: .82rem; }
+        .player-row:last-child { border-bottom: none; }
+        .player-meta { color: var(--text3, #94a3b8); font-size: .74rem; }
+        .pill-btn { padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.18); background: transparent; color: #cbd5e1; cursor: pointer; font-size: .74rem; }
+        .pill-btn.active-xi { background: rgba(16,185,129,.25); border-color: #10b981; color: #6ee7b7; }
+        .pill-btn.active-inj { background: rgba(239,68,68,.25); border-color: #ef4444; color: #fca5a5; }
+        .badge-ver { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 600; background: rgba(59,130,246,.2); color: #93c5fd; margin-left: 8px; }
+        .ctx-summary { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: rgba(255,255,255,.04); font-size: .82rem; color: var(--text2, #cbd5e1); display: flex; flex-wrap: wrap; gap: 14px; }
+        .analyst-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+    </style>
 </head>
 <body>
     <nav class="navbar">
@@ -27,9 +50,141 @@
     <main>
         <div class="container">
             <div class="page-header">
-                <h1><i class="fas fa-robot"></i> Прогнозы ИИ</h1>
+                <h1><i class="fas fa-robot"></i> Прогнозы ИИ <span class="badge-ver">ML v3 (OpenPlay + FPL + Weather)</span></h1>
             </div>
-            <p style="color:var(--text2);margin-bottom:24px">Выберите матч и нажмите «Получить прогноз» — система сгенерирует вероятности исхода.</p>
+
+            <!-- Конструктор аналитика (виден только ролям analyst и admin) -->
+            <section id="analystWorkbench" class="analyst-panel" style="display:none">
+                <div class="analyst-header">
+                    <div>
+                        <h2 style="margin:0;font-size:1.25rem"><i class="fas fa-sliders-h"></i> Конструктор матча аналитика (ML v3)</h2>
+                        <p style="margin:4px 0 0;color:var(--text3);font-size:.86rem">Настройте хозяина/гостя, стартовые составы (XI), схемы, Elo/xG-Elo, травмы, дисквалификации, отдых, погоду и FPL.</p>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center">
+                        <label style="font-size:.82rem;color:var(--text3)">Привязка к матчу:</label>
+                        <select id="cfgMatchSelect" onchange="onSelectMatchForAnalysis()" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(15,23,42,.9);color:#fff;font-size:.86rem">
+                            <option value="">— Свободная симуляция —</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Блок 1: Хозяин / Гость и режим модели -->
+                <div class="analyst-box" style="margin-bottom:14px">
+                    <h4><i class="fas fa-exchange-alt"></i> Хозяин / Гость и режим ML v3</h4>
+                    <div class="field-row-3">
+                        <div class="field">
+                            <label>Домашняя команда (Хозяин)</label>
+                            <select id="cfgHomeTeam" onchange="loadTeamProfile('home', this.value)"></select>
+                        </div>
+                        <div class="field" style="display:flex;flex-direction:column;justify-content:flex-end">
+                            <button type="button" class="btn btn-outline btn-sm" onclick="swapTeams()" style="height:36px">
+                                <i class="fas fa-arrows-alt-h"></i> Поменять хозяин ⇄ гость
+                            </button>
+                        </div>
+                        <div class="field">
+                            <label>Гостевая команда (Гость)</label>
+                            <select id="cfgAwayTeam" onchange="loadTeamProfile('away', this.value)"></select>
+                        </div>
+                    </div>
+                    <div class="toggle-row">
+                        <label><input type="checkbox" id="cfgNeutral"> Нейтральное поле (без домашнего бонуса)</label>
+                        <label><input type="checkbox" id="cfgEmpty"> Пустые трибуны (без зрителей)</label>
+                        <label><input type="checkbox" id="cfgNight"> Вечерний матч (&ge;19:00)</label>
+                        <label style="margin-left:auto">Режим:
+                            <select id="cfgMode" style="margin-left:6px;padding:4px 8px;border-radius:6px;background:rgba(15,23,42,.9);color:#fff;border:1px solid rgba(255,255,255,.15)">
+                                <option value="auto">Auto (V3-C при XI/травмах)</option>
+                                <option value="v3_c">V3-C (составы + травмы + FPL)</option>
+                                <option value="v3_b">V3-B (ранний прогноз без XI)</option>
+                            </select>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Блок 2: Elo, схемы, отдых, дисквалификации, FPL -->
+                <div class="analyst-grid">
+                    <div class="analyst-box">
+                        <h4><i class="fas fa-home"></i> Параметры хозяев</h4>
+                        <div class="field-row">
+                            <div class="field"><label>Goals-Elo</label><input type="number" step="1" id="cfgHomeElo"></div>
+                            <div class="field"><label>xG-Elo</label><input type="number" step="1" id="cfgHomeXGElo"></div>
+                        </div>
+                        <div class="field-row-3">
+                            <div class="field"><label>Схема</label>
+                                <select id="cfgHomeForm"><option>4231</option><option>433</option><option>3421</option><option>352</option><option>442</option><option>532</option><option>4141</option><option>4222</option></select>
+                            </div>
+                            <div class="field"><label>Отдых (дн.)</label><input type="number" step="1" min="1" max="21" id="cfgHomeRest" value="7"></div>
+                            <div class="field"><label>КК дискв.</label><input type="number" step="1" min="0" max="5" id="cfgHomeRed" value="0"></div>
+                        </div>
+                        <div class="field-row">
+                            <div class="field"><label>FPL Top-11 (£m)</label><input type="number" step="0.1" id="cfgHomeFplVal"></div>
+                            <div class="field"><label>Матчей за 14д</label><input type="number" step="1" min="0" max="6" id="cfgHomeG14" value="2"></div>
+                        </div>
+                    </div>
+
+                    <div class="analyst-box">
+                        <h4><i class="fas fa-plane"></i> Параметры гостей</h4>
+                        <div class="field-row">
+                            <div class="field"><label>Goals-Elo</label><input type="number" step="1" id="cfgAwayElo"></div>
+                            <div class="field"><label>xG-Elo</label><input type="number" step="1" id="cfgAwayXGElo"></div>
+                        </div>
+                        <div class="field-row-3">
+                            <div class="field"><label>Схема</label>
+                                <select id="cfgAwayForm"><option>4231</option><option>433</option><option>3421</option><option>352</option><option>442</option><option>532</option><option>4141</option><option>4222</option></select>
+                            </div>
+                            <div class="field"><label>Отдых (дн.)</label><input type="number" step="1" min="1" max="21" id="cfgAwayRest" value="7"></div>
+                            <div class="field"><label>КК дискв.</label><input type="number" step="1" min="0" max="5" id="cfgAwayRed" value="0"></div>
+                        </div>
+                        <div class="field-row">
+                            <div class="field"><label>FPL Top-11 (£m)</label><input type="number" step="0.1" id="cfgAwayFplVal"></div>
+                            <div class="field"><label>Матчей за 14д</label><input type="number" step="1" min="0" max="6" id="cfgAwayG14" value="2"></div>
+                        </div>
+                    </div>
+
+                    <div class="analyst-box">
+                        <h4><i class="fas fa-cloud-rain"></i> Погодные условия (Open-Meteo)</h4>
+                        <div class="field-row">
+                            <div class="field"><label>Температура (°C)</label><input type="number" step="0.5" id="cfgTemp" value="11"></div>
+                            <div class="field"><label>Осадки за матч (мм)</label><input type="number" step="0.2" min="0" id="cfgPrecip" value="0"></div>
+                        </div>
+                        <div class="field-row">
+                            <div class="field"><label>Ветер (км/ч)</label><input type="number" step="1" min="0" id="cfgWind" value="14"></div>
+                            <div class="field"><label>Влажность (%)</label><input type="number" step="1" min="10" max="100" id="cfgHum" value="72"></div>
+                        </div>
+                        <div class="field">
+                            <label>Заметка аналитика</label>
+                            <input type="text" id="cfgNotes" placeholder="Напр.: ротация перед Лигой чемпионов, дождь">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Блок 3: Стартовые составы (XI) и травмы по датасету -->
+                <div class="analyst-grid">
+                    <div class="analyst-box">
+                        <h4><i class="fas fa-users"></i> Состав и травмы хозяев <span id="homeXiCount" class="badge-ver">XI: 0/11</span></h4>
+                        <div id="homeSquadList" class="squad-list"><div style="padding:10px;color:var(--text3)">Выберите команду...</div></div>
+                    </div>
+                    <div class="analyst-box">
+                        <h4><i class="fas fa-users"></i> Состав и травмы гостей <span id="awayXiCount" class="badge-ver">XI: 0/11</span></h4>
+                        <div id="awaySquadList" class="squad-list"><div style="padding:10px;color:var(--text3)">Выберите команду...</div></div>
+                    </div>
+                </div>
+
+                <div class="analyst-actions">
+                    <button type="button" class="btn btn-secondary" onclick="runSimulation()">
+                        <i class="fas fa-flask"></i> Симуляция «что если»
+                    </button>
+                    <button type="button" class="btn btn-primary" id="btnSaveAndRecalc" onclick="saveAndRecalculate()" disabled>
+                        <i class="fas fa-save"></i> Сохранить параметры матча и пересчитать прогноз
+                    </button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="resetToDatasetDefaults()">
+                        <i class="fas fa-undo"></i> Сбросить к датасету
+                    </button>
+                </div>
+
+                <div id="simResultBox" style="margin-top:16px"></div>
+            </section>
+
+            <p style="color:var(--text2);margin-bottom:20px" id="matchesHint">Выберите матч для расчёта или настройки прогноза ML v3.</p>
             <div id="content"><div class="loader"></div></div>
         </div>
     </main>
@@ -40,43 +195,355 @@
     <script src="/static/js/app.js"></script>
     <script src="/static/js/auth.js"></script>
     <script>
+        let allMatches = [];
+        let mlTeams = [];
+        const squadState = {
+            home: { profile: null, xi: new Set(), injured: new Set() },
+            away: { profile: null, xi: new Set(), injured: new Set() },
+        };
+
         async function load() {
             const ok = await Auth.requireAuth();
             if (!ok) return;
             Auth.updateNav();
+
             try {
-                const matches = await API.getMatches();
-                if (!matches || matches.length === 0) {
-                    document.getElementById('content').innerHTML = '<div class="no-data"><i class="fas fa-futbol"></i><p>Нет матчей для анализа.</p></div>';
-                    return;
-                }
-                renderMatches(matches);
+                allMatches = await API.getMatches() || [];
+                renderMatches(allMatches);
             } catch (err) {
                 document.getElementById('content').innerHTML = `<div class="no-data"><i class="fas fa-exclamation-triangle"></i><p>${err.message}</p></div>`;
             }
+
+            if (Auth.canAnalyze()) {
+                document.getElementById('analystWorkbench').style.display = '';
+                await initAnalystWorkbench();
+            }
         }
+
+        async function initAnalystWorkbench() {
+            // Заполняем селект матчей
+            const sel = document.getElementById('cfgMatchSelect');
+            sel.innerHTML = '<option value="">— Свободная симуляция —</option>' +
+                allMatches.map(m => {
+                    const id = m.ID || m.id;
+                    return `<option value="${id}">#${id}: ${m.home_team} vs ${m.away_team} (${formatDateShort(m.match_date)})</option>`;
+                }).join('');
+
+            try {
+                const data = await API.getMLTeams();
+                mlTeams = data.teams || [];
+                const opts = mlTeams.map(t => `<option value="${t}">${t}</option>`).join('');
+                document.getElementById('cfgHomeTeam').innerHTML = opts;
+                document.getElementById('cfgAwayTeam').innerHTML = opts;
+                if (mlTeams.includes('Arsenal')) document.getElementById('cfgHomeTeam').value = 'Arsenal';
+                if (mlTeams.includes('Chelsea')) document.getElementById('cfgAwayTeam').value = 'Chelsea';
+
+                // Если в URL передан ?match=<id>, сразу подгружаем этот матч
+                const params = new URLSearchParams(window.location.search);
+                const preMatchId = params.get('match');
+                if (preMatchId && allMatches.some(m => String(m.ID || m.id) === preMatchId)) {
+                    sel.value = preMatchId;
+                    await onSelectMatchForAnalysis();
+                } else {
+                    await Promise.all([
+                        loadTeamProfile('home', document.getElementById('cfgHomeTeam').value),
+                        loadTeamProfile('away', document.getElementById('cfgAwayTeam').value),
+                    ]);
+                }
+            } catch (err) {
+                showToast('Не удалось загрузить справочник ML v3: ' + err.message, 'error');
+            }
+        }
+
+        async function loadTeamProfile(side, teamName, savedCfg = null) {
+            if (!teamName) return;
+            try {
+                const p = await API.getMLTeamProfile(teamName);
+                const st = squadState[side];
+                st.profile = p;
+                st.xi = new Set((savedCfg && savedCfg[side + '_xi'] && savedCfg[side + '_xi'].length) ? savedCfg[side + '_xi'] : (p.default_xi || []));
+                st.injured = new Set((savedCfg && savedCfg[side + '_injured']) ? savedCfg[side + '_injured'] : []);
+
+                const cap = side === 'home' ? 'Home' : 'Away';
+                document.getElementById(`cfg${cap}Elo`).value = (savedCfg && savedCfg[side + '_elo'] != null) ? savedCfg[side + '_elo'] : Math.round(p.elo);
+                document.getElementById(`cfg${cap}XGElo`).value = (savedCfg && savedCfg[side + '_xg_elo'] != null) ? savedCfg[side + '_xg_elo'] : Math.round(p.xg_elo);
+                document.getElementById(`cfg${cap}Form`).value = (savedCfg && savedCfg[side + '_formation']) || p.formation || '4231';
+                document.getElementById(`cfg${cap}Rest`).value = (savedCfg && savedCfg[side + '_rest_days'] != null) ? savedCfg[side + '_rest_days'] : (p.rest_days || 7);
+                document.getElementById(`cfg${cap}G14`).value = (savedCfg && savedCfg[side + '_games_14d'] != null) ? savedCfg[side + '_games_14d'] : (p.games_14d || 2);
+                document.getElementById(`cfg${cap}Red`).value = (savedCfg && savedCfg[side + '_red_suspensions'] != null) ? savedCfg[side + '_red_suspensions'] : 0;
+                document.getElementById(`cfg${cap}FplVal`).value = (savedCfg && savedCfg[side + '_fpl_top11_val'] != null) ? savedCfg[side + '_fpl_top11_val'] : p.fpl_top11_val;
+
+                renderSquad(side);
+            } catch (err) {
+                showToast(`Профиль ${teamName}: ${err.message}`, 'error');
+            }
+        }
+
+        function renderSquad(side) {
+            const st = squadState[side];
+            const el = document.getElementById(side + 'SquadList');
+            const badge = document.getElementById(side + 'XiCount');
+            badge.textContent = `XI: ${st.xi.size}/11 | Травм: ${st.injured.size}`;
+            if (!st.profile || !st.profile.squad) {
+                el.innerHTML = '<div style="padding:10px;color:var(--text3)">Нет данных состава</div>';
+                return;
+            }
+            el.innerHTML = st.profile.squad.map(pl => {
+                const safeName = pl.name.replace(/'/g, "\\'");
+                const isXi = st.xi.has(pl.name);
+                const isInj = st.injured.has(pl.name);
+                return `<div class="player-row">
+                    <div>
+                        <div><strong>${pl.name}</strong> <span class="player-meta">${pl.position}</span></div>
+                        <div class="player-meta">£${pl.fpl_val}m • xG+xA/90: ${pl.xg_xa_90.toFixed(2)} • Доля: ${Math.round(pl.mins_share*100)}%</div>
+                    </div>
+                    <button type="button" class="pill-btn ${isXi ? 'active-xi' : ''}" onclick="toggleXI('${side}','${safeName}')">XI</button>
+                    <button type="button" class="pill-btn ${isInj ? 'active-inj' : ''}" onclick="toggleInj('${side}','${safeName}')">Травма</button>
+                </div>`;
+            }).join('');
+        }
+
+        function toggleXI(side, name) {
+            const st = squadState[side];
+            if (st.xi.has(name)) {
+                st.xi.delete(name);
+            } else {
+                if (st.xi.size >= 11) {
+                    showToast('В стартовом составе уже 11 игроков — сначала уберите кого-то', 'info');
+                    return;
+                }
+                st.injured.delete(name);
+                st.xi.add(name);
+            }
+            renderSquad(side);
+        }
+
+        function toggleInj(side, name) {
+            const st = squadState[side];
+            if (st.injured.has(name)) {
+                st.injured.delete(name);
+            } else {
+                st.xi.delete(name);
+                st.injured.add(name);
+            }
+            renderSquad(side);
+        }
+
+        async function swapTeams() {
+            const hSel = document.getElementById('cfgHomeTeam');
+            const aSel = document.getElementById('cfgAwayTeam');
+            const tmp = hSel.value;
+            hSel.value = aSel.value;
+            aSel.value = tmp;
+            await Promise.all([
+                loadTeamProfile('home', hSel.value),
+                loadTeamProfile('away', aSel.value),
+            ]);
+        }
+
+        async function onSelectMatchForAnalysis() {
+            const mid = document.getElementById('cfgMatchSelect').value;
+            document.getElementById('btnSaveAndRecalc').disabled = !mid;
+            if (!mid) return;
+            const m = allMatches.find(x => String(x.ID || x.id) === mid);
+            if (!m) return;
+
+            let savedCfg = null;
+            if (m.analysis_config) {
+                try { savedCfg = JSON.parse(m.analysis_config); } catch {}
+            }
+            const hTeam = (savedCfg && savedCfg.home_team) || m.home_team;
+            const aTeam = (savedCfg && savedCfg.away_team) || m.away_team;
+            if (mlTeams.includes(hTeam)) document.getElementById('cfgHomeTeam').value = hTeam;
+            if (mlTeams.includes(aTeam)) document.getElementById('cfgAwayTeam').value = aTeam;
+
+            document.getElementById('cfgNeutral').checked = !!(savedCfg && savedCfg.is_neutral_venue);
+            document.getElementById('cfgEmpty').checked = !!(savedCfg && savedCfg.is_empty_stadium);
+            document.getElementById('cfgNight').checked = !!(savedCfg && savedCfg.is_night_match);
+            document.getElementById('cfgMode').value = (savedCfg && savedCfg.mode) || 'auto';
+            document.getElementById('cfgTemp').value = (savedCfg && savedCfg.weather_temp_c != null) ? savedCfg.weather_temp_c : 11;
+            document.getElementById('cfgPrecip').value = (savedCfg && savedCfg.weather_precip_mm != null) ? savedCfg.weather_precip_mm : 0;
+            document.getElementById('cfgWind').value = (savedCfg && savedCfg.weather_wind_kmh != null) ? savedCfg.weather_wind_kmh : 14;
+            document.getElementById('cfgHum').value = (savedCfg && savedCfg.weather_humidity_pct != null) ? savedCfg.weather_humidity_pct : 72;
+            document.getElementById('cfgNotes').value = (savedCfg && savedCfg.notes) || '';
+
+            await Promise.all([
+                loadTeamProfile('home', document.getElementById('cfgHomeTeam').value, savedCfg),
+                loadTeamProfile('away', document.getElementById('cfgAwayTeam').value, savedCfg),
+            ]);
+            document.getElementById('analystWorkbench').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function collectAnalysisConfig() {
+            const num = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? undefined : v; };
+            const intVal = id => { const v = parseInt(document.getElementById(id).value, 10); return isNaN(v) ? undefined : v; };
+            return {
+                mode: document.getElementById('cfgMode').value,
+                home_team: document.getElementById('cfgHomeTeam').value,
+                away_team: document.getElementById('cfgAwayTeam').value,
+                home_elo: num('cfgHomeElo'),
+                away_elo: num('cfgAwayElo'),
+                home_xg_elo: num('cfgHomeXGElo'),
+                away_xg_elo: num('cfgAwayXGElo'),
+                is_neutral_venue: document.getElementById('cfgNeutral').checked,
+                is_empty_stadium: document.getElementById('cfgEmpty').checked,
+                is_night_match: document.getElementById('cfgNight').checked,
+                home_formation: document.getElementById('cfgHomeForm').value,
+                away_formation: document.getElementById('cfgAwayForm').value,
+                home_xi: Array.from(squadState.home.xi),
+                away_xi: Array.from(squadState.away.xi),
+                home_injured: Array.from(squadState.home.injured),
+                away_injured: Array.from(squadState.away.injured),
+                home_red_suspensions: intVal('cfgHomeRed'),
+                away_red_suspensions: intVal('cfgAwayRed'),
+                home_rest_days: num('cfgHomeRest'),
+                away_rest_days: num('cfgAwayRest'),
+                home_games_14d: num('cfgHomeG14'),
+                away_games_14d: num('cfgAwayG14'),
+                home_fpl_top11_val: num('cfgHomeFplVal'),
+                away_fpl_top11_val: num('cfgAwayFplVal'),
+                weather_temp_c: num('cfgTemp'),
+                weather_precip_mm: num('cfgPrecip'),
+                weather_wind_kmh: num('cfgWind'),
+                weather_humidity_pct: num('cfgHum'),
+                notes: document.getElementById('cfgNotes').value.trim() || undefined,
+            };
+        }
+
+        async function resetToDatasetDefaults() {
+            document.getElementById('cfgNeutral').checked = false;
+            document.getElementById('cfgEmpty').checked = false;
+            document.getElementById('cfgNight').checked = false;
+            document.getElementById('cfgTemp').value = 11;
+            document.getElementById('cfgPrecip').value = 0;
+            document.getElementById('cfgWind').value = 14;
+            document.getElementById('cfgHum').value = 72;
+            document.getElementById('cfgNotes').value = '';
+            await Promise.all([
+                loadTeamProfile('home', document.getElementById('cfgHomeTeam').value),
+                loadTeamProfile('away', document.getElementById('cfgAwayTeam').value),
+            ]);
+            showToast('Параметры сброшены к значениям датасета', 'info');
+        }
+
+        async function runSimulation() {
+            const cfg = collectAnalysisConfig();
+            const box = document.getElementById('simResultBox');
+            box.innerHTML = '<div class="loader"></div>';
+            try {
+                const res = await API.simulatePrediction(cfg);
+                box.innerHTML = `<div class="predict-card" style="margin:0"><div class="predict-teams"><span>${cfg.home_team}</span><span class="predict-vs">VS</span><span>${cfg.away_team}</span></div><div style="margin-bottom:8px;font-size:.82rem;color:var(--text3)">Симуляция <span class="badge-ver">${res.model_version} (${res.mode_used})</span></div><div id="result-sim">${renderProbs(res.prediction, res.applied_context)}</div></div>`;
+                animateProbs('sim', res.prediction);
+            } catch (err) {
+                box.innerHTML = '';
+                showToast(err.message, 'error');
+            }
+        }
+
+        async function saveAndRecalculate() {
+            const mid = document.getElementById('cfgMatchSelect').value;
+            if (!mid) return;
+            const cfg = collectAnalysisConfig();
+            try {
+                await API.configureMatchAnalysis(mid, cfg);
+                const res = await API.getPrediction(mid, { recalculate: true, config: cfg });
+                showToast(`Параметры сохранены, прогноз пересчитан (${res.model_version})!`, 'success');
+                allMatches = await API.getMatches() || [];
+                renderMatches(allMatches);
+                document.getElementById('simResultBox').innerHTML = `<div class="predict-card" style="margin:0"><div style="margin-bottom:8px;font-size:.82rem;color:var(--text3)">Сохранённый прогноз матча #${mid} <span class="badge-ver">${res.model_version} (${res.mode_used})</span></div><div id="result-sim">${renderProbs(res.prediction, res.applied_context)}</div></div>`;
+                animateProbs('sim', res.prediction);
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
         function renderMatches(matches) {
+            if (!matches || matches.length === 0) {
+                document.getElementById('content').innerHTML = '<div class="no-data"><i class="fas fa-futbol"></i><p>Нет матчей для анализа.</p></div>';
+                return;
+            }
             const canGen = Auth.canPredict();
+            const canAn = Auth.canAnalyze();
             let html = '';
             matches.forEach(m => {
                 const id = m.ID || m.id;
                 const p = m.prediction;
-                html += `<div class="predict-card" id="match-${id}"><div class="predict-teams"><span>${m.home_team}</span><span class="predict-vs">VS</span><span>${m.away_team}</span></div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><span style="color:var(--text3);font-size:.85rem">${formatDateShort(m.match_date||m.date)} • ${m.home_score}:${m.away_score}</span>${!p&&canGen?`<button class="btn btn-secondary btn-sm" id="btn-${id}" onclick="predict(${id})"><i class="fas fa-brain"></i> Получить прогноз</button>`:(!p&&!canGen?'<span style="font-size:.8rem;color:var(--text3)"><i class="fas fa-clock"></i> Прогноз ожидается</span>':'')}</div><div id="result-${id}">${p?renderProbs(p):''}</div></div>`;
+                let ctx = null;
+                if (p && p.applied_context) {
+                    try { ctx = JSON.parse(p.applied_context); } catch {}
+                }
+                const verBadge = p ? `<span class="badge-ver">${p.model_version || 'v3.0'}</span>` : '';
+                const cfgBtn = canAn ? `<button class="btn btn-outline btn-sm" onclick="openMatchInWorkbench(${id})"><i class="fas fa-sliders-h"></i> Настроить по датасету</button>` : '';
+                const genBtn = (!p && canGen) ? `<button class="btn btn-secondary btn-sm" id="btn-${id}" onclick="predict(${id})"><i class="fas fa-brain"></i> Получить прогноз</button>` : '';
+                html += `<div class="predict-card" id="match-${id}">
+                    <div class="predict-teams"><span>${m.home_team}</span><span class="predict-vs">VS</span><span>${m.away_team}</span></div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+                        <span style="color:var(--text3);font-size:.85rem">#${id} • ${formatDateShort(m.match_date||m.date)} • ${m.home_score}:${m.away_score} ${verBadge}</span>
+                        <div style="display:flex;gap:8px;align-items:center">
+                            ${cfgBtn}${genBtn}
+                            ${(!p && !canGen) ? '<span style="font-size:.8rem;color:var(--text3)"><i class="fas fa-clock"></i> Прогноз ожидается</span>' : ''}
+                        </div>
+                    </div>
+                    <div id="result-${id}">${p ? renderProbs(p, ctx) : ''}</div>
+                </div>`;
             });
             document.getElementById('content').innerHTML = html;
-            matches.forEach(m => { if (m.prediction) animateProbs(m.ID||m.id, m.prediction) });
+            matches.forEach(m => { if (m.prediction) animateProbs(m.ID || m.id, m.prediction); });
         }
-        function renderProbs(p) {
-            const hw=Math.round(p.home_win_prob||0), dw=Math.round(p.draw_prob||0), aw=Math.round(p.away_win_prob||0);
-            return `<div class="prob-bar"><div class="prob-label"><span>🏠 Победа хозяев</span><span>${hw}%</span></div><div class="prob-track"><div class="prob-fill home" style="width:0"></div></div></div><div class="prob-bar"><div class="prob-label"><span>🤝 Ничья</span><span>${dw}%</span></div><div class="prob-track"><div class="prob-fill draw" style="width:0"></div></div></div><div class="prob-bar"><div class="prob-label"><span>✈️ Победа гостей</span><span>${aw}%</span></div><div class="prob-track"><div class="prob-fill away" style="width:0"></div></div></div>`;
+
+        async function openMatchInWorkbench(id) {
+            const sel = document.getElementById('cfgMatchSelect');
+            sel.value = String(id);
+            await onSelectMatchForAnalysis();
         }
+
+        function renderProbs(p, ctx = null) {
+            const hw = Math.round(p.home_win_prob || 0), dw = Math.round(p.draw_prob || 0), aw = Math.round(p.away_win_prob || 0);
+            let ctxHtml = '';
+            if (ctx) {
+                const hs = ctx.home_squad_summary || {};
+                const as_ = ctx.away_squad_summary || {};
+                ctxHtml = `<div class="ctx-summary">
+                    <span>⚡ Elo: <b>${ctx.home_elo}</b> vs <b>${ctx.away_elo}</b></span>
+                    <span>🎯 xG (λ): <b>${ctx.expected_goals_home}</b> : <b>${ctx.expected_goals_away}</b></span>
+                    <span>📋 Схемы: <b>${ctx.home_formation}</b> / <b>${ctx.away_formation}</b></span>
+                    <span>💷 FPL XI: <b>£${hs.xi_fpl_val || ctx.home_fpl_top11_val}m</b> vs <b>£${as_.xi_fpl_val || ctx.away_fpl_top11_val}m</b></span>
+                    ${(hs.absent_core_count || as_.absent_core_count) ? `<span>🚑 Потери основы: <b>${hs.absent_core_count||0}</b> / <b>${as_.absent_core_count||0}</b></span>` : ''}
+                    ${ctx.weather ? `<span>🌤 ${ctx.weather.temp_c}°C, осадки ${ctx.weather.precip_mm}мм, ветер ${ctx.weather.wind_kmh}км/ч</span>` : ''}
+                </div>`;
+            }
+            return `<div class="prob-bar"><div class="prob-label"><span>🏠 Победа хозяев</span><span>${hw}%</span></div><div class="prob-track"><div class="prob-fill home" style="width:0"></div></div></div>
+                    <div class="prob-bar"><div class="prob-label"><span>🤝 Ничья</span><span>${dw}%</span></div><div class="prob-track"><div class="prob-fill draw" style="width:0"></div></div></div>
+                    <div class="prob-bar"><div class="prob-label"><span>✈️ Победа гостей</span><span>${aw}%</span></div><div class="prob-track"><div class="prob-fill away" style="width:0"></div></div></div>${ctxHtml}`;
+        }
+
         function animateProbs(id, p) {
-            const hw=Math.round(p.home_win_prob||0), dw=Math.round(p.draw_prob||0), aw=Math.round(p.away_win_prob||0);
-            setTimeout(() => { const f=document.querySelectorAll(`#result-${id} .prob-fill`);if(f[0])f[0].style.width=hw+'%';if(f[1])f[1].style.width=dw+'%';if(f[2])f[2].style.width=aw+'%' }, 100);
+            const hw = Math.round(p.home_win_prob || 0), dw = Math.round(p.draw_prob || 0), aw = Math.round(p.away_win_prob || 0);
+            setTimeout(() => {
+                const f = document.querySelectorAll(`#result-${id} .prob-fill`);
+                if (f[0]) f[0].style.width = hw + '%';
+                if (f[1]) f[1].style.width = dw + '%';
+                if (f[2]) f[2].style.width = aw + '%';
+            }, 100);
         }
+
         async function predict(id) {
-            const btn=document.getElementById('btn-'+id);if(!btn)return;btn.disabled=true;btn.innerHTML='<i class="fas fa-spinner fa-spin"></i>...';
-            try{const res=await API.getPrediction(id);const p=res.prediction||res;document.getElementById('result-'+id).innerHTML=renderProbs(p);animateProbs(id,p);btn.remove();showToast('Прогноз получен!','success')}catch(err){showToast(err.message,'error');btn.disabled=false;btn.innerHTML='<i class="fas fa-brain"></i> Получить прогноз'}
+            const btn = document.getElementById('btn-' + id);
+            if (!btn) return;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>...';
+            try {
+                const res = await API.getPrediction(id);
+                const p = res.prediction || res;
+                document.getElementById('result-' + id).innerHTML = renderProbs(p, res.applied_context);
+                animateProbs(id, p);
+                btn.remove();
+                showToast(`Прогноз ML v3 (${res.model_version}) получен!`, 'success');
+            } catch (err) {
+                showToast(err.message, 'error');
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-brain"></i> Получить прогноз';
+            }
         }
         load();
     </script>

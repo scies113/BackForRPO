@@ -51,13 +51,25 @@ const Auth = {
 
     // ─── Матрица доступов ───
 
-    // CRUD матчей: admin, operator
+    // Создание матчей: admin, operator, analyst
+    canCreateMatch() {
+        if (!this.user) return false;
+        return ['admin', 'operator', 'analyst'].includes(this.user.role);
+    },
+
+    // Официальное редактирование протокола/счёта и удаление матчей: admin, operator
     canEdit() {
         if (!this.user) return false;
         return ['admin', 'operator'].includes(this.user.role);
     },
 
-    // Генерация прогнозов: admin, operator, analyst
+    // Полная настройка параметров матча по датасету ML v3, пересчёт и симуляция: admin, analyst
+    canAnalyze() {
+        if (!this.user) return false;
+        return ['admin', 'analyst'].includes(this.user.role);
+    },
+
+    // Генерация базового прогноза: admin, operator, analyst
     // user может только ПРОСМАТРИВАТЬ уже созданные прогнозы
     canPredict() {
         if (!this.user) return false;
