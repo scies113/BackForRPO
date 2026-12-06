@@ -1,8 +1,8 @@
 package model
 
 import (
-	"gorm.io/gorm"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 // Role - роль пользователя (Admin, Operator, Analyst, Fan)
@@ -14,11 +14,11 @@ type Role struct {
 // User - пользователь системы
 type User struct {
 	gorm.Model
-	Username     string `gorm:"unique;not null" json:"username"`
-	Email        string `gorm:"unique;not null" json:"email"`
-	PasswordHash string `gorm:"not null" json:"-"`
-	RoleID       uint   `json:"role_id"`
-	Role         Role   `gorm:"foreignKey:RoleID" json:"role"`
+	Username     string     `gorm:"unique;not null" json:"username"`
+	Email        string     `gorm:"unique;not null" json:"email"`
+	PasswordHash string     `gorm:"not null" json:"-"`
+	RoleID       uint       `json:"role_id"`
+	Role         Role       `gorm:"foreignKey:RoleID" json:"role"`
 	AuditLogs    []AuditLog `json:"audit_logs,omitempty"` // Связь с журналом
 }
 
@@ -26,7 +26,7 @@ type User struct {
 func (u *User) SetPassword(password string) error {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		
+
 		return err
 	}
 	u.PasswordHash = string(hash)

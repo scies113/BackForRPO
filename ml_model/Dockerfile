@@ -1,28 +1,21 @@
 # ==========================================
-# ML Prediction Service — Dockerfile
+# ML Prediction Service (ML v3) — Dockerfile
 # ==========================================
 FROM python:3.11-slim
 
-# Отключаем создание .pyc файлов (уменьшает размер) и буферизацию
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
-
 WORKDIR /app
 
-# Копируем зависимости
+# OpenMP runtime (требуется для XGBoost)
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
+
+# Копируем зависимости и устанавливаем
 COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-# Используем кэш BuildKit и самое полное зеркало (Tsinghua) для ускорения загрузки
-# Очищаем временные файлы для уменьшения итогового размера образа
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --upgrade pip && \
-    pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt && \
-    find /usr/local -name "*.pyc" -delete && \
-    find /usr/local -type d -name "__pycache__" -delete && \
-    rm -rf /tmp/*
-
-# Копируем всё остальное
-COPY . .
+# Копируем код инференса, модуль СИБ и обученные артефакты ML v3
+COPY app.py v3_runtime.py security.py ./
+COPY v3_model_b.pkl v3_model_c.pkl v3_state_store.pkl ./
+COPY shirt_numbers.json ./
 
 EXPOSE 8000
 

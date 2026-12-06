@@ -69,6 +69,7 @@ DB_PORT=5433
 # Сервер
 PORT=8080
 
+
 # JWT
 JWT_SECRET=your-secret-key-change-in-production
 ```

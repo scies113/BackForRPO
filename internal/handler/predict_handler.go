@@ -1,63 +1,58 @@
 package handler
 
 import (
-	"BackendFootball/internal/errors"
-	"BackendFootball/internal/service"
-	"net/http"
-	"strconv"
+	"BackendFootball/internal/apperrors"
+	"BackendFootball/internal/dto"
 
 	"github.com/gin-gonic/gin"
 )
 
+// PredictHandler — HTTP-слой модуля ИИ.
 type PredictHandler struct {
-	service *service.PredictService
+	service PredictService
 }
 
-func NewPredictHandler() *PredictHandler {
-	return &PredictHandler{service: service.NewPredictService()}
+// NewPredictHandler создаёт хендлер прогнозов.
+func NewPredictHandler(service PredictService) *PredictHandler {
+	return &PredictHandler{service: service}
 }
 
 // GetPrediction godoc
-// @Summary Получение прогноза ИИ
-// @Description Получение прогноза результата матча от модуля ИИ (доступно: admin, operator, analyst)
+// @Summary Прогноз исхода матча
+// @Description Возвращает вероятности исходов. Результат кэшируется в БД.
 // @Tags predictions
 // @Produce json
 // @Param id path int true "ID матча"
-// @Success 200 {object} map[string]interface{} "Прогноз матча"
-// @Failure 400 {object} map[string]interface{} "Некорректный ID"
-// @Failure 401 {object} map[string]interface{} "Не авторизован"
-// @Failure 403 {object} map[string]interface{} "Недостаточно прав"
-// @Failure 404 {object} map[string]interface{} "Матч не найден"
+// @Success 200 {object} dto.PredictionResultResponse
+// @Failure 400 {object} apperrors.AppError
+// @Failure 404 {object} apperrors.AppError
+// @Failure 502 {object} apperrors.AppError
 // @Security BearerAuth
 // @Router /api/predict/{id} [post]
 func (h *PredictHandler) GetPrediction(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
+	id, err := parseID(c, "id")
 	if err != nil {
-		errors.RespondWithError(c, errors.NewAppError(
-			errors.INVALID_INPUT, "Некорректный ID матча", http.StatusBadRequest,
-		))
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	// Получаем пользователя из контекста (для аудита)
-	userID, _ := c.Get("userID")
-	userName, _ := c.Get("userName")
-
-	prediction, err := h.service.GetPrediction(uint(id), userID.(uint), userName.(string))
+	prediction, err := h.service.Get(c.Request.Context(), id, actor(c))
 	if err != nil {
-		errors.RespondWithError(c, err)
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	errors.RespondWithSuccess(c, http.StatusOK, gin.H{
-		"match_id": prediction.MatchID,
-		"prediction": gin.H{
-			"home_win_prob": prediction.HomeWinProb,
-			"draw_prob":     prediction.DrawProb,
-			"away_win_prob": prediction.AwayWinProb,
+	statusOK(c, dto.PredictionResultResponse{
+		MatchID: prediction.MatchID,
+		Prediction: dto.PredictionResponse{
+			MatchID:     prediction.MatchID,
+			HomeWinProb: prediction.HomeWinProb,
+			DrawProb:    prediction.DrawProb,
+			AwayWinProb: prediction.AwayWinProb,
+			IsAccurate:  prediction.IsAccurate,
+			CreatedAt:   prediction.CreatedAt,
 		},
-		"model_version": "v1.0",
-		"generated_at":  prediction.CreatedAt,
+		ModelVersion: prediction.ModelVersion,
+		GeneratedAt:  prediction.CreatedAt,
 	})
 }

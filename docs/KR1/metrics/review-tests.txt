@@ -1,0 +1,13 @@
+ok  	BackendFootball/internal/apperrors	1.895s	coverage: 90.9% of statements
+ok  	BackendFootball/internal/config	7.870s	coverage: 87.3% of statements
+	BackendFootball/internal/database		coverage: 0.0% of statements
+ok  	BackendFootball/internal/dto	8.750s	coverage: 96.8% of statements
+ok  	BackendFootball/internal/handler	1.330s	coverage: 65.2% of statements
+	BackendFootball/internal/logger		coverage: 0.0% of statements
+ok  	BackendFootball/internal/middleware	1.240s	coverage: 67.7% of statements
+ok  	BackendFootball/internal/ml	10.455s	coverage: 94.0% of statements
+	BackendFootball/internal/model		coverage: 0.0% of statements
+ok  	BackendFootball/internal/repository	3.306s	coverage: 80.2% of statements
+ok  	BackendFootball/internal/router	1.367s	coverage: 98.2% of statements
+ok  	BackendFootball/internal/service	5.345s	coverage: 89.4% of statements
+ok  	BackendFootball/internal/token	5.135s	coverage: 87.5% of statements

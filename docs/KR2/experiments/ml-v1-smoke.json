@@ -1,0 +1,34 @@
+{
+  "python": "3.11.9",
+  "platform": "Windows AMD64",
+  "dependencies": {
+    "xgboost-cpu": "3.2.0",
+    "scikit-learn": "1.8.0",
+    "pandas": "3.0.1",
+    "numpy": "2.3.5",
+    "fastapi": "0.115.12",
+    "uvicorn": "0.34.2",
+    "pydantic": "2.11.4"
+  },
+  "sha256": {
+    "epl_final.csv": "73aa2c423cd2ec9d101251e269b783cdcfb746b0d70b8fea1012d133c1743280",
+    "feature_cols.json": "85b304fedf8100934ab0827f2766a570917d06790bf3287748b1a297a7e25618",
+    "latest_team_stats.pkl": "0fbdd15148dc5ce460fb3fc6caae53f65d5c7f39673f2c94ca565eba0efb1091",
+    "team_encoder.pkl": "44af7b8f0f66b4b30358cb27ac8c9e7adcdd626ac3d2894ba2fd60c0987762c2",
+    "xgboost_model.pkl": "c8bad9aa433d1409ff27b8adea779b6a35a2218ff6574757706c56a3cdfea10c"
+  },
+  "health": {
+    "status": "ok",
+    "model_loaded": true
+  },
+  "teams": 46,
+  "matchup": {
+    "home_team": "Arsenal",
+    "away_team": "Chelsea"
+  },
+  "probabilities": {
+    "home_win_prob": 0.2903709411621094,
+    "draw_prob": 0.58539879322052,
+    "away_win_prob": 0.12423031032085419
+  }
+}

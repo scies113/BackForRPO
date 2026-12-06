@@ -91,9 +91,9 @@
                 <img src="/static/foto/dashboard1.jpg" alt="Dashboard" class="dash-welcome-bg">
                 <div class="dash-welcome-overlay"></div>
                 <div class="dash-welcome-content">
-                    <h1>Привет, ${u.username}! 👋</h1>
+                    <h1>Привет, ${escapeHtml(u.username)}! 👋</h1>
                     <p style="color:var(--text2);margin-bottom:12px">Добро пожаловать в панель управления FootballStatistics</p>
-                    <span class="role-badge">${roleEmoji[u.role] || '👤'} ${roleName[u.role] || u.role}</span>
+                    <span class="role-badge">${roleEmoji[u.role] || '👤'} ${escapeHtml(roleName[u.role] || u.role)}</span>
                 </div>
             `;
             document.getElementById('dashGrid').style.display = '';

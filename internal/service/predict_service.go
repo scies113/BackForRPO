@@ -1,158 +1,110 @@
 package service
 
 import (
-	"BackendFootball/internal/database"
-	"BackendFootball/internal/errors"
+	"context"
+	stderrors "errors"
+
+	"BackendFootball/internal/apperrors"
+	"BackendFootball/internal/dto"
+	"BackendFootball/internal/logger"
+	"BackendFootball/internal/ml"
 	"BackendFootball/internal/model"
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-	"os"
-	"time"
+	"BackendFootball/internal/repository"
 )
 
-// getMLPredictURL — возвращает URL ML-сервера из переменной окружения.
-// По умолчанию используется http://localhost:8000/predict (для локальной разработки).
-// В Docker-окружении устанавливается http://ml:8000/predict через docker-compose.
-func getMLPredictURL() string {
-	url := os.Getenv("ML_PREDICT_URL")
-	if url == "" {
-		return "http://localhost:8000/predict"
+// PredictService — получение прогнозов через модуль ИИ с кэшированием в БД.
+type PredictService struct {
+	matches     repository.MatchRepository
+	predictions repository.PredictionRepository
+	audit       *AuditService
+	tx          repository.TxManager
+	client      ml.Client
+}
+
+// NewPredictService создаёт сервис прогнозов.
+func NewPredictService(
+	matches repository.MatchRepository,
+	predictions repository.PredictionRepository,
+	audit *AuditService,
+	tx repository.TxManager,
+	client ml.Client,
+) *PredictService {
+	return &PredictService{
+		matches:     matches,
+		predictions: predictions,
+		audit:       audit,
+		tx:          tx,
+		client:      client,
 	}
-	return url
 }
 
-type PredictService struct{}
+// Get возвращает прогноз для матча.
+//
+// Логика: сначала кэш в БД, при промахе — запрос в ML-сервис и идемпотентная
+// запись результата. Если прогноз успел создать параллельный запрос, ошибки
+// клиенту не будет: будет возвращён уже сохранённый прогноз.
+func (s *PredictService) Get(ctx context.Context, matchID uint, actor dto.Actor) (*model.Prediction, error) {
+	cached, err := s.predictions.GetByMatchID(ctx, matchID)
+	switch {
+	case err == nil:
+		return cached, nil
+	case stderrors.Is(err, repository.ErrNotFound):
+		// ожидаемая ситуация: прогноза ещё нет
+	default:
+		return nil, err
+	}
 
-func NewPredictService() *PredictService {
-	return &PredictService{}
-}
-
-// mlRequest — тело запроса к Python ML-серверу
-type mlRequest struct {
-	HomeTeam string `json:"home_team"`
-	AwayTeam string `json:"away_team"`
-}
-
-// mlResponse — ответ от Python ML-сервера
-type mlResponse struct {
-	HomeWinProb float32 `json:"home_win_prob"`
-	DrawProb    float32 `json:"draw_prob"`
-	AwayWinProb float32 `json:"away_win_prob"`
-}
-
-// mlErrorResponse — ответ об ошибке от Python ML-сервера
-type mlErrorResponse struct {
-	Detail string `json:"detail"`
-}
-
-// fetchMLPrediction — отправляет запрос к Python ML-серверу
-// и возвращает вероятности исходов матча.
-// Возвращает ошибку, если ML-сервер недоступен или вернул ошибку.
-func fetchMLPrediction(homeTeam, awayTeam string) (*mlResponse, error) {
-	reqBody, err := json.Marshal(mlRequest{
-		HomeTeam: homeTeam,
-		AwayTeam: awayTeam,
-	})
+	match, err := s.matches.GetByID(ctx, matchID)
 	if err != nil {
-		return nil, fmt.Errorf("ошибка формирования запроса к ML-серверу: %w", err)
+		return nil, mapMatchError(err)
 	}
 
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Post(getMLPredictURL(), "application/json", bytes.NewBuffer(reqBody))
+	probs, err := s.client.Predict(ctx, match.HomeTeam, match.AwayTeam)
 	if err != nil {
-		return nil, fmt.Errorf("ML-сервер недоступен: %w", err)
-	}
-	defer resp.Body.Close()
+		logger.Error("модуль ИИ не вернул прогноз",
+			"error", err, "home_team", match.HomeTeam, "away_team", match.AwayTeam)
 
-	body, _ := io.ReadAll(resp.Body)
-
-	if resp.StatusCode != http.StatusOK {
-		// Пытаемся извлечь сообщение об ошибке от ML-сервера
-		var mlErr mlErrorResponse
-		if json.Unmarshal(body, &mlErr) == nil && mlErr.Detail != "" {
-			return nil, errors.NewAppError(
-				errors.PREDICTION_ERROR,
-				fmt.Sprintf("Ошибка ML-модели: %s", mlErr.Detail),
-				resp.StatusCode,
-			)
+		if stderrors.Is(err, ml.ErrTeamUnknown) {
+			return nil, apperrors.ErrInvalidInput.WithDetails(
+				"Модель не знает одну из команд. Выберите команду из списка поддерживаемых.")
 		}
-		return nil, errors.NewAppError(
-			errors.PREDICTION_ERROR,
-			fmt.Sprintf("ML-сервер вернул ошибку (HTTP %d)", resp.StatusCode),
-			http.StatusBadGateway,
-		)
+		return nil, apperrors.ErrPredictionFailed.WithDetails(
+			"Сервис прогнозирования временно недоступен, попробуйте позже.")
 	}
 
-	var mlResp mlResponse
-	if err := json.Unmarshal(body, &mlResp); err != nil {
-		return nil, fmt.Errorf("ошибка декодирования ответа ML-сервера: %w", err)
+	// Приводим доли к процентам — в таком виде их показывает интерфейс.
+	prediction := &model.Prediction{
+		MatchID:      matchID,
+		HomeWinProb:  float32(probs.HomeWin * 100),
+		DrawProb:     float32(probs.Draw * 100),
+		AwayWinProb:  float32(probs.AwayWin * 100),
+		IsAccurate:   false,
+		ModelVersion: probs.ModelVersion,
 	}
 
-	return &mlResp, nil
-}
-
-// GetPrediction — получение прогноза для матча.
-// Если прогноз уже есть в БД — возвращает его.
-// Если нет — запрашивает у Python ML-сервера и сохраняет в БД.
-// При недоступности ML-сервера возвращает ошибку (без fallback-значений).
-func (s *PredictService) GetPrediction(matchID uint, userID uint, userName string) (*model.Prediction, error) {
-	var prediction model.Prediction
-
-	// Проверяем, есть ли уже прогноз для этого матча
-	result := database.DB.Where("match_id = ?", matchID).First(&prediction)
-
-	if result.Error == nil {
-		// Прогноз найден, возвращаем его
-		return &prediction, nil
-	}
-
-	// Прогноза нет, создаём новый
-	// Получаем матч для анализа
-	var match model.Match
-	if err := database.DB.First(&match, matchID).Error; err != nil {
-		return nil, errors.ErrMatchNotFound
-	}
-
-	// Запрашиваем прогноз у Python ML-сервера (XGBoost)
-	mlResult, err := fetchMLPrediction(match.HomeTeam, match.AwayTeam)
-	if err != nil {
-		fmt.Printf("[ML] Ошибка получения прогноза для %s vs %s: %v\n",
-			match.HomeTeam, match.AwayTeam, err)
-		return nil, err
-	}
-
-	// ML-сервер ответил — используем реальные вероятности
-	homeWin := mlResult.HomeWinProb * 100 // Переводим из долей в проценты
-	draw := mlResult.DrawProb * 100
-	awayWin := mlResult.AwayWinProb * 100
-	fmt.Printf("[ML] Прогноз получен: %s vs %s → H:%.1f%% D:%.1f%% A:%.1f%%\n",
-		match.HomeTeam, match.AwayTeam, homeWin, draw, awayWin)
-
-	prediction = model.Prediction{
-		MatchID:     matchID,
-		HomeWinProb: homeWin,
-		DrawProb:    draw,
-		AwayWinProb: awayWin,
-		IsAccurate:  false,
-	}
-
-	// Сохраняем прогноз в БД
-	if err := database.DB.Create(&prediction).Error; err != nil {
-		return nil, err
-	}
-
-	// Аудит — запись о запросе к ИИ-модулю
-	database.DB.Create(&model.AuditLog{
-		UserID:    userID,
-		UserName:  userName,
-		Action:    "PREDICT",
-		Entity:    "Prediction",
-		EntityID:  prediction.ID,
-		Timestamp: time.Now(),
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.predictions.Upsert(ctx, prediction); err != nil {
+			if stderrors.Is(err, repository.ErrDuplicate) {
+				existing, getErr := s.predictions.GetByMatchID(ctx, matchID)
+				if getErr != nil {
+					return getErr
+				}
+				prediction = existing
+				return nil
+			}
+			return err
+		}
+		return s.audit.Log(ctx, AuditEntry{
+			Actor:    actor,
+			Action:   ActionPredict,
+			Entity:   EntityPrediction,
+			EntityID: prediction.ID,
+			Success:  true,
+		})
 	})
+	if err != nil {
+		return nil, err
+	}
 
-	return &prediction, nil
+	return prediction, nil
 }

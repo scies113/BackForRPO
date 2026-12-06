@@ -1,0 +1,328 @@
+{
+  "source": "OpenPlay data-v0.1.0",
+  "input_sha256": {
+    "data/2022-23/fixtures.csv": "e783060da73700d4ec6fd12acec4568524eac8bb3ba3ccd8ce68a374dadba8f8",
+    "data/2022-23/teams.csv": "be6a1fe120a61f9c441a0751ca177c933bcbf234c1d28d49b3cd8827ca18066b",
+    "data/2023-24/fixtures.csv": "d8521bdbb80edb5141bc17df71bf6026275f2e56fd6a6dc6041b3ae23a39ce6a",
+    "data/2023-24/teams.csv": "7795f091ccea17fda0752cb07b935e1515b09a9d3f924147997cbf28139edd49",
+    "data/2023-24/players_raw.csv": "43d8cf5efb3d901f2499558c40b392b7f0ee22afe28030f36266ad29024c63d9",
+    "data/2023-24/gws/merged_gw.csv": "e9c09c8856f1c86b4f920f46ddd5033af83409439dfda53be925df2a3e7c8a9e",
+    "data/2024-25/fixtures.csv": "ce696e187569ca7c45da2562811d3c38f525b58e65575531be37bebd0769ee28",
+    "data/2024-25/teams.csv": "d10a6db8feca6db9e44a3ba50b15168396667ea387fee9235d6b211c7f598c3b",
+    "data/2024-25/players_raw.csv": "75686051b265cbe7755ac71213ecaad21b26ee1cc46a8bafbba19c39ce894b05",
+    "data/2024-25/gws/merged_gw.csv": "5bbbcba6353b4c72ad273adcc8e3aa451946a826564679788f45b1cb3325b84e",
+    "data/2025-26/fixtures.csv": "2d7e3950d346df14ca486cb09e9b9ba406d37d943775244eed06cdc021ffb3a9",
+    "data/2025-26/teams.csv": "b29df099cb0ad25413e284e53116099b0e0496874f99743dbc0870d8241b46c5",
+    "data/2025-26/players_raw.csv": "412ce0172016f8f98f25177dc6de9f3cd2a8ec7a6135f9aa638d7fdee784d67b",
+    "data/2025-26/gws/merged_gw.csv": "0d09f1f1cb1b5520ec8e2f25238aa652efe2a263d8ca7cb2b6538b27bf86727d",
+    "data/2026-27/fixtures.csv": "984f2342b9c04b76fb554119cc4594d04a9342e2b726df37b1ac5abd73719d3d",
+    "data/2026-27/teams.csv": "894f19188d6c5614218ba7d00a4c80023fc20769180db77840d27f2baccb69c4",
+    "data/2026-27/players_raw.csv": "4291ed826307666834c5f5addead8c0f92ea4fae7f9209461c0c56390fac2ba4",
+    "data/2026-27/gws/merged_gw.csv": "93c644f1947ef397915077b06fda4e260d1f92336b41ae7a36c839eb75d6fd09",
+    "legacy/epl_final.csv": "73aa2c423cd2ec9d101251e269b783cdcfb746b0d70b8fea1012d133c1743280",
+    "matches.parquet": "99017d55a38c1c03eda15ffc500e23be7c6e5a380839809732f48e531f8526ac",
+    "shots.parquet": "1b8f5750af5fcce93a1c4dc6b14026b5df6c038463fb792f2764e9b27478e4c5"
+  },
+  "import": {
+    "source_finished": 4556,
+    "accepted": 4554,
+    "incomplete_events": 2
+  },
+  "windows": {
+    "2024-25": {
+      "train_matches": 3420,
+      "shot_history_known": 379,
+      "matches": 380,
+      "models": {
+        "logistic_control": {
+          "accuracy": 0.5210526315789473,
+          "log_loss": 0.988567633099134,
+          "brier": 0.5930116740425042,
+          "confusion": [
+            [
+              71,
+              0,
+              61
+            ],
+            [
+              32,
+              0,
+              61
+            ],
+            [
+              28,
+              0,
+              127
+            ]
+          ],
+          "correct": 198
+        },
+        "logistic_shots": {
+          "accuracy": 0.5263157894736842,
+          "log_loss": 0.9902602182603671,
+          "brier": 0.5946312759351147,
+          "confusion": [
+            [
+              72,
+              0,
+              60
+            ],
+            [
+              34,
+              0,
+              59
+            ],
+            [
+              27,
+              0,
+              128
+            ]
+          ],
+          "correct": 200
+        },
+        "xgboost_control": {
+          "accuracy": 0.5236842105263158,
+          "log_loss": 1.0003981590270996,
+          "brier": 0.5960807556435284,
+          "confusion": [
+            [
+              68,
+              1,
+              63
+            ],
+            [
+              31,
+              0,
+              62
+            ],
+            [
+              24,
+              0,
+              131
+            ]
+          ],
+          "correct": 199
+        },
+        "xgboost_shots": {
+          "accuracy": 0.5263157894736842,
+          "log_loss": 0.9981462359428406,
+          "brier": 0.5936155480800304,
+          "confusion": [
+            [
+              73,
+              0,
+              59
+            ],
+            [
+              34,
+              0,
+              59
+            ],
+            [
+              28,
+              0,
+              127
+            ]
+          ],
+          "correct": 200
+        }
+      }
+    },
+    "2025-26": {
+      "train_matches": 3800,
+      "shot_history_known": 380,
+      "matches": 380,
+      "models": {
+        "logistic_control": {
+          "accuracy": 0.4763157894736842,
+          "log_loss": 1.03172324736771,
+          "brier": 0.6211110190470456,
+          "confusion": [
+            [
+              53,
+              0,
+              61
+            ],
+            [
+              39,
+              0,
+              65
+            ],
+            [
+              34,
+              0,
+              128
+            ]
+          ],
+          "correct": 181
+        },
+        "logistic_shots": {
+          "accuracy": 0.48157894736842105,
+          "log_loss": 1.0390167678624949,
+          "brier": 0.6262734852817309,
+          "confusion": [
+            [
+              54,
+              0,
+              60
+            ],
+            [
+              40,
+              0,
+              64
+            ],
+            [
+              33,
+              0,
+              129
+            ]
+          ],
+          "correct": 183
+        },
+        "xgboost_control": {
+          "accuracy": 0.49736842105263157,
+          "log_loss": 1.0339035987854004,
+          "brier": 0.6216077286116624,
+          "confusion": [
+            [
+              58,
+              0,
+              56
+            ],
+            [
+              39,
+              0,
+              65
+            ],
+            [
+              31,
+              0,
+              131
+            ]
+          ],
+          "correct": 189
+        },
+        "xgboost_shots": {
+          "accuracy": 0.4842105263157895,
+          "log_loss": 1.037026047706604,
+          "brier": 0.6235317989270203,
+          "confusion": [
+            [
+              54,
+              0,
+              60
+            ],
+            [
+              40,
+              0,
+              64
+            ],
+            [
+              32,
+              0,
+              130
+            ]
+          ],
+          "correct": 184
+        }
+      }
+    }
+  },
+  "pooled": {
+    "matches": 760,
+    "models": {
+      "logistic_control": {
+        "accuracy": 0.4986842105263158,
+        "log_loss": 1.010145440233422,
+        "brier": 0.6070613465447748,
+        "confusion": [
+          [
+            124,
+            0,
+            122
+          ],
+          [
+            71,
+            0,
+            126
+          ],
+          [
+            62,
+            0,
+            255
+          ]
+        ],
+        "correct": 379
+      },
+      "logistic_shots": {
+        "accuracy": 0.5039473684210526,
+        "log_loss": 1.0146384930614312,
+        "brier": 0.6104523806084227,
+        "confusion": [
+          [
+            126,
+            0,
+            120
+          ],
+          [
+            74,
+            0,
+            123
+          ],
+          [
+            60,
+            0,
+            257
+          ]
+        ],
+        "correct": 383
+      },
+      "xgboost_control": {
+        "accuracy": 0.5105263157894737,
+        "log_loss": 1.01715087890625,
+        "brier": 0.6088442421275954,
+        "confusion": [
+          [
+            126,
+            1,
+            119
+          ],
+          [
+            70,
+            0,
+            127
+          ],
+          [
+            55,
+            0,
+            262
+          ]
+        ],
+        "correct": 388
+      },
+      "xgboost_shots": {
+        "accuracy": 0.5052631578947369,
+        "log_loss": 1.0175861120224,
+        "brier": 0.6085736735035254,
+        "confusion": [
+          [
+            127,
+            0,
+            119
+          ],
+          [
+            74,
+            0,
+            123
+          ],
+          [
+            60,
+            0,
+            257
+          ]
+        ],
+        "correct": 384
+      }
+    }
+  }
+}

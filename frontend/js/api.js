@@ -1,9 +1,37 @@
 /* ========================================
    Football Stats — API Module
-   Все запросы к бэкенду
+   Тонкая обёртка над fetch: единый формат ошибок,
+   типизированные исключения, поддержка query-параметров.
    ======================================== */
 
 const API_BASE = '/api';
+
+/**
+ * Ошибка обращения к API.
+ *
+ * Ранее транспорт выбрасывал обычный объект ({status, message}), из-за чего
+ * терялся стек и не работала проверка `instanceof Error`. Теперь это
+ * полноценный наследник Error с кодом и HTTP-статусом.
+ */
+class ApiError extends Error {
+    constructor(message, status = 0, code = null) {
+        super(message);
+        this.name = 'ApiError';
+        this.status = status;
+        this.code = code;
+    }
+}
+
+/** Собирает query-строку, пропуская пустые значения. */
+function buildQuery(params = {}) {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value === undefined || value === null || value === '') return;
+        query.set(key, value);
+    });
+    const qs = query.toString();
+    return qs ? '?' + qs : '';
+}
 
 const API = {
     // ─────── Авторизация ───────
@@ -24,8 +52,14 @@ const API = {
     },
 
     // ─────── Матчи ───────
-    async getMatches() {
-        return this._get('/matches');
+    /**
+     * Список матчей.
+     * @param {{page?:number, limit?:number, team?:string, date_from?:string,
+     *          date_to?:string, upcoming?:boolean}} params
+     * @returns {Promise<{data: Array, pagination: Object}>}
+     */
+    async getMatches(params = {}) {
+        return this._get('/matches' + buildQuery(params));
     },
 
     async getMatch(id) {
@@ -49,17 +83,17 @@ const API = {
         return this._post(`/predict/${matchId}`);
     },
 
+    async getAnalysisLineups(matchId) {
+        return this._get(`/matches/${matchId}/analysis`);
+    },
+
+    async comparePredictions(matchId, scenario) {
+        return this._post(`/matches/${matchId}/analysis`, scenario);
+    },
+
     // ─────── Аудит ───────
     async getAuditLogs(params = {}) {
-        const query = new URLSearchParams();
-        if (params.user_id) query.set('user_id', params.user_id);
-        if (params.action) query.set('action', params.action);
-        if (params.date_from) query.set('date_from', params.date_from);
-        if (params.date_to) query.set('date_to', params.date_to);
-        if (params.page) query.set('page', params.page);
-        if (params.limit) query.set('limit', params.limit);
-        const qs = query.toString();
-        return this._get('/audit' + (qs ? '?' + qs : ''));
+        return this._get('/audit' + buildQuery(params));
     },
 
     // ─────── Внутренние методы ───────
@@ -82,23 +116,28 @@ const API = {
     async _request(method, path, body) {
         const opts = {
             method,
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',   // отправляем куки
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            credentials: 'include',   // cookie с токеном отправляется автоматически
         };
-        if (body) {
+        if (body !== undefined) {
             opts.body = JSON.stringify(body);
         }
+
+        let res;
         try {
-            const res = await fetch(API_BASE + path, opts);
-            const data = await res.json().catch(() => null);
-            if (!res.ok) {
-                const msg = data?.message || data?.error || `Ошибка ${res.status}`;
-                throw { status: res.status, message: msg, code: data?.code };
-            }
-            return data;
-        } catch (err) {
-            if (err.status) throw err;
-            throw { status: 0, message: 'Сервер недоступен' };
+            res = await fetch(API_BASE + path, opts);
+        } catch (networkError) {
+            throw new ApiError('Сервер недоступен. Проверьте соединение.', 0, 'NETWORK_ERROR');
         }
-    }
+
+        const data = await res.json().catch(() => null);
+
+        if (!res.ok) {
+            // Бэкенд отвечает единым форматом {code, message, details, status}.
+            const message = (data && (data.message || data.error)) || `Ошибка ${res.status}`;
+            const details = data && data.details ? ` (${data.details})` : '';
+            throw new ApiError(message + details, res.status, data ? data.code : null);
+        }
+        return data;
+    },
 };

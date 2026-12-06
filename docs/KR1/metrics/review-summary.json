@@ -1,0 +1,138 @@
+{
+  "date": "2026-11-13",
+  "go": "go1.25.1 windows/amd64",
+  "cpu": "Intel Core i5-13420H",
+  "schema_version": 8,
+  "coverage": {
+    "apperrors": 90.9,
+    "middleware": 67.7,
+    "handler": 65.2,
+    "logger": 0.0,
+    "database": 0.0,
+    "config": 87.3,
+    "router": 98.2,
+    "model": 0.0,
+    "repository": 80.2,
+    "dto": 96.8,
+    "token": 87.5,
+    "service": 89.4,
+    "ml": 94.0
+  },
+  "coverage_total": 75.6,
+  "coverage_statements": 1072,
+  "coverage_covered": 810,
+  "benchmarks": {
+    "BenchmarkPredict_PerRequestClient-4": {
+      "ns/op": {
+        "median": 264423.0,
+        "min": 252509.0,
+        "max": 268181.0
+      },
+      "tcp-conns/op": {
+        "median": 0.2201,
+        "min": 0.1834,
+        "max": 0.237
+      },
+      "B/op": {
+        "median": 11478.0,
+        "min": 10944.0,
+        "max": 11686.0
+      },
+      "allocs/op": {
+        "median": 117.0,
+        "min": 114.0,
+        "max": 118.0
+      }
+    },
+    "BenchmarkPredict_SharedClient-4": {
+      "ns/op": {
+        "median": 179212.0,
+        "min": 172613.0,
+        "max": 262030.0
+      },
+      "tcp-conns/op": {
+        "median": 0.00148,
+        "min": 0.001231,
+        "max": 0.002453
+      },
+      "B/op": {
+        "median": 8279.0,
+        "min": 8269.0,
+        "max": 8286.0
+      },
+      "allocs/op": {
+        "median": 100.0,
+        "min": 100.0,
+        "max": 100.0
+      }
+    },
+    "BenchmarkRateLimiterSaturated/Legacy-4": {
+      "ns/op": {
+        "median": 1887062.0,
+        "min": 1730236.0,
+        "max": 2227695.0
+      },
+      "B/op": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "allocs/op": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      }
+    },
+    "BenchmarkRateLimiterSaturated/Fixed-4": {
+      "ns/op": {
+        "median": 97.26,
+        "min": 92.25,
+        "max": 134.7
+      },
+      "B/op": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "allocs/op": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      }
+    }
+  },
+  "sql_ms": {
+    "matches_before": {
+      "runs": [
+        0.775,
+        0.411,
+        0.511
+      ],
+      "median": 0.511
+    },
+    "matches_after": {
+      "runs": [
+        0.116,
+        0.113,
+        0.092
+      ],
+      "median": 0.113
+    },
+    "audit_before": {
+      "runs": [
+        0.375,
+        0.194,
+        0.234
+      ],
+      "median": 0.234
+    },
+    "audit_after": {
+      "runs": [
+        0.15,
+        0.159,
+        0.181
+      ],
+      "median": 0.159
+    }
+  }
+}

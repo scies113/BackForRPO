@@ -1,0 +1,77 @@
+{
+  "http": {
+    "health": {
+      "status": "ok",
+      "model_loaded": true,
+      "model_version": "v2.0-combined.1",
+      "data_through": "2026-11-08",
+      "experimental_xi": "v2.0-combined.1-xi"
+    },
+    "known_clubs": 46,
+    "team": {
+      "home_win_prob": 0.4760826087097007,
+      "draw_prob": 0.25546216610470573,
+      "away_win_prob": 0.26845522518559345,
+      "model_version": "v2.0-combined.1"
+    },
+    "xi": {
+      "home_win_prob": 0.5441098809242249,
+      "draw_prob": 0.16006191074848175,
+      "away_win_prob": 0.2958282232284546,
+      "model_version": "v2.0-combined.1-xi"
+    },
+    "xi_after_replacement": {
+      "home_win_prob": 0.5446822047233582,
+      "draw_prob": 0.16236260533332825,
+      "away_win_prob": 0.2929551601409912,
+      "model_version": "v2.0-combined.1-xi"
+    }
+  },
+  "comparison": {
+    "matches": 100,
+    "original_v1": {
+      "accuracy": 0.46,
+      "log_loss": 1.137281771387241,
+      "brier": 0.6855823895913101,
+      "confusion": [
+        [
+          15,
+          1,
+          15
+        ],
+        [
+          9,
+          0,
+          18
+        ],
+        [
+          9,
+          2,
+          31
+        ]
+      ]
+    },
+    "combined_same_matches": {
+      "accuracy": 0.46,
+      "log_loss": 1.0356403991468364,
+      "brier": 0.6208653500795722,
+      "confusion": [
+        [
+          16,
+          0,
+          15
+        ],
+        [
+          10,
+          0,
+          17
+        ],
+        [
+          12,
+          0,
+          30
+        ]
+      ]
+    }
+  }
+}

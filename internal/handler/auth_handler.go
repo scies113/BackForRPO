@@ -1,238 +1,185 @@
 package handler
 
 import (
-	"BackendFootball/internal/errors"
-	"BackendFootball/internal/model"
-	"BackendFootball/internal/service"
 	"net/http"
-	"os"
-	"strings"
+	"time"
+
+	"BackendFootball/internal/apperrors"
+	"BackendFootball/internal/config"
+	"BackendFootball/internal/dto"
 
 	"github.com/gin-gonic/gin"
 )
 
+// AuthHandler — HTTP-слой аутентификации.
 type AuthHandler struct {
-	service *service.AuthService
+	service AuthService
+	cookie  config.CookieConfig
 }
 
-func NewAuthHandler() *AuthHandler {
-	return &AuthHandler{service: service.NewAuthService()}
+// NewAuthHandler создаёт хендлер аутентификации.
+func NewAuthHandler(service AuthService, cookie config.CookieConfig) *AuthHandler {
+	return &AuthHandler{service: service, cookie: cookie}
 }
 
-// isSecureCookie — проверяет переменную окружения COOKIE_SECURE
-// В продакшене (HTTPS) должна быть true, для localhost — false
-func isSecureCookie() bool {
-	val := strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_SECURE")))
-	return val == "true" || val == "1"
-}
-
-// setAuthCookie — установка HttpOnly куки с токеном авторизации
-// Безопасность:
-//   - HttpOnly: true — JavaScript не имеет доступа (защита от XSS)
-//   - Secure: env-driven — передаётся только по HTTPS в продакшене
-//   - SameSite=Lax — защита от CSRF, разрешает top-level навигацию
-func (h *AuthHandler) setAuthCookie(c *gin.Context, token string) {
+// setTokenCookie устанавливает HttpOnly cookie с токеном.
+//
+// HttpOnly не даёт JavaScript прочитать токен (защита от XSS-кражи сессии),
+// SameSite=Lax не отправляет cookie при cross-site POST (защита от CSRF),
+// Secure включается в production и требует HTTPS.
+func (h *AuthHandler) setTokenCookie(c *gin.Context, token string, expiresAt time.Time) {
+	maxAge := int(time.Until(expiresAt).Seconds())
+	if maxAge <= 0 {
+		maxAge = 1
+	}
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     "token",
 		Value:    token,
 		Path:     "/",
-		MaxAge:   86400, // 24 часа
-		HttpOnly: true,  // Блокирует доступ из JS (защита от XSS)
-		Secure:   isSecureCookie(),
-		SameSite: http.SameSiteLaxMode, // Защита от CSRF
+		Domain:   h.cookie.Domain,
+		Expires:  expiresAt,
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   h.cookie.Secure,
+		SameSite: http.SameSiteLaxMode,
 	})
 }
 
-// clearAuthCookie — удаление куки авторизации (logout)
-func (h *AuthHandler) clearAuthCookie(c *gin.Context) {
-	// Очищаем новую куку на корневом пути
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     "token",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   isSecureCookie(),
-		SameSite: http.SameSiteLaxMode,
-	})
-	// Очищаем старую куку на /api (чтобы у пользователей не зависала старая сессия)
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     "token",
-		Value:    "",
-		Path:     "/api",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   isSecureCookie(),
-		SameSite: http.SameSiteLaxMode,
-	})
+// clearTokenCookie удаляет cookie с токеном (в том числе устаревшую на /api).
+func (h *AuthHandler) clearTokenCookie(c *gin.Context) {
+	for _, path := range []string{"/", "/api"} {
+		http.SetCookie(c.Writer, &http.Cookie{
+			Name:     "token",
+			Value:    "",
+			Path:     path,
+			Domain:   h.cookie.Domain,
+			MaxAge:   -1,
+			HttpOnly: true,
+			Secure:   h.cookie.Secure,
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
 }
 
 // Register godoc
 // @Summary Регистрация пользователя
-// @Description Регистрация нового пользователя с ролью по умолчанию (user)
+// @Description Создаёт пользователя с ролью user и выдаёт токен
 // @Tags auth
 // @Accept json
 // @Produce json
-// @Param input body object true "Данные пользователя" example({"username":"user1","email":"user@example.com","password":"password123"})
-// @Success 201 {object} map[string]interface{} "Пользователь зарегистрирован"
-// @Failure 400 {object} map[string]interface{} "Ошибка валидации"
-// @Failure 409 {object} map[string]interface{} "Пользователь уже существует"
+// @Param input body dto.RegisterRequest true "Данные пользователя"
+// @Success 201 {object} dto.AuthResponse
+// @Failure 400 {object} apperrors.AppError
+// @Failure 409 {object} apperrors.AppError
 // @Router /api/register [post]
 func (h *AuthHandler) Register(c *gin.Context) {
-	var input struct {
-		Username string `json:"username" binding:"required"`
-		Email    string `json:"email" binding:"required,email"`
-		Password string `json:"password" binding:"required,min=6"`
-	}
-
-	if err := c.ShouldBindJSON(&input); err != nil {
-		errors.RespondWithError(c, errors.NewAppErrorWithDetails(
-			errors.INVALID_INPUT, "Некорректные входные данные", http.StatusBadRequest, err.Error(),
-		))
+	var req dto.RegisterRequest
+	if err := bindJSON(c, &req); err != nil {
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	user := &model.User{
-		Username: input.Username,
-		Email:    input.Email,
-	}
-
-	token, err := h.service.Register(user, input.Password)
+	response, err := h.service.Register(c.Request.Context(), req, actor(c))
 	if err != nil {
-		errors.RespondWithError(c, err)
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	// Устанавливаем безопасную куку с токеном
-	h.setAuthCookie(c, token)
-
-	errors.RespondWithSuccess(c, http.StatusCreated, gin.H{
-		"message": "User registered",
-		"token":   token,
-		"role":    "user",
-	})
+	h.setTokenCookie(c, response.Token, response.ExpiresAt)
+	apperrors.RespondWithSuccess(c, http.StatusCreated, response)
 }
 
-// RegisterAdmin godoc
-// @Summary Регистрация пользователя с ролью (админ)
-// @Description Регистрация пользователя с указанной ролью (только для администратора)
-// @Tags auth
+// CreateUser godoc
+// @Summary Создание пользователя с ролью
+// @Description Создаёт учётную запись с указанной ролью. Доступно только admin.
+// @Description Токен и cookie не выдаются: администратор создаёт пользователя, а не входит под ним.
+// @Tags admin
 // @Accept json
 // @Produce json
-// @Param input body object true "Данные пользователя с ролью" example({"username":"op1","email":"op@example.com","password":"password123","role":"operator"})
-// @Success 201 {object} map[string]interface{} "Пользователь зарегистрирован"
-// @Failure 400 {object} map[string]interface{} "Ошибка валидации"
-// @Failure 401 {object} map[string]interface{} "Не авторизован"
-// @Failure 403 {object} map[string]interface{} "Недостаточно прав"
-// @Failure 409 {object} map[string]interface{} "Пользователь уже существует"
+// @Param input body dto.AdminRegisterRequest true "Данные пользователя с ролью"
+// @Success 201 {object} dto.UserResponse
+// @Failure 400 {object} apperrors.AppError
+// @Failure 403 {object} apperrors.AppError
+// @Failure 409 {object} apperrors.AppError
 // @Security BearerAuth
-// @Router /api/admin/register [post]
-func (h *AuthHandler) RegisterAdmin(c *gin.Context) {
-	var input struct {
-		Username string `json:"username" binding:"required"`
-		Email    string `json:"email" binding:"required,email"`
-		Password string `json:"password" binding:"required,min=6"`
-		Role     string `json:"role" binding:"required,oneof=admin operator analyst user"`
-	}
-
-	if err := c.ShouldBindJSON(&input); err != nil {
-		errors.RespondWithError(c, errors.NewAppErrorWithDetails(
-			errors.INVALID_INPUT, "Некорректные входные данные", http.StatusBadRequest, err.Error(),
-		))
+// @Router /api/admin/users [post]
+func (h *AuthHandler) CreateUser(c *gin.Context) {
+	var req dto.AdminRegisterRequest
+	if err := bindJSON(c, &req); err != nil {
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	user := &model.User{
-		Username: input.Username,
-		Email:    input.Email,
-	}
-
-	token, err := h.service.RegisterWithRole(user, input.Password, input.Role)
+	user, err := h.service.CreateUser(c.Request.Context(), req, actor(c))
 	if err != nil {
-		errors.RespondWithError(c, err)
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	// Устанавливаем безопасную куку с токеном
-	h.setAuthCookie(c, token)
-
-	errors.RespondWithSuccess(c, http.StatusCreated, gin.H{
-		"message": "User registered",
-		"token":   token,
-		"role":    input.Role,
-	})
+	apperrors.RespondWithSuccess(c, http.StatusCreated, user)
 }
 
 // Login godoc
 // @Summary Вход в систему
-// @Description Аутентификация пользователя по email и паролю
+// @Description Проверяет учётные данные, выдаёт токен и устанавливает HttpOnly cookie
 // @Tags auth
 // @Accept json
 // @Produce json
-// @Param input body object true "Данные для входа" example({"email":"user@example.com","password":"password123"})
-// @Success 200 {object} map[string]interface{} "Токен авторизации"
-// @Failure 400 {object} map[string]interface{} "Ошибка валидации"
-// @Failure 401 {object} map[string]interface{} "Неверные учётные данные"
+// @Param input body dto.LoginRequest true "Данные для входа"
+// @Success 200 {object} dto.AuthResponse
+// @Failure 400 {object} apperrors.AppError
+// @Failure 401 {object} apperrors.AppError
+// @Failure 429 {object} apperrors.AppError
 // @Router /api/login [post]
 func (h *AuthHandler) Login(c *gin.Context) {
-	var input struct {
-		Email    string `json:"email" binding:"required,email"`
-		Password string `json:"password" binding:"required"`
-	}
-
-	if err := c.ShouldBindJSON(&input); err != nil {
-		errors.RespondWithError(c, errors.NewAppErrorWithDetails(
-			errors.INVALID_INPUT, "Некорректные входные данные", http.StatusBadRequest, err.Error(),
-		))
+	var req dto.LoginRequest
+	if err := bindJSON(c, &req); err != nil {
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	token, err := h.service.Login(input.Email, input.Password)
+	response, err := h.service.Login(c.Request.Context(), req, actor(c))
 	if err != nil {
-		errors.RespondWithError(c, err)
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	// Устанавливаем безопасную куку с токеном
-	h.setAuthCookie(c, token)
-
-	errors.RespondWithSuccess(c, http.StatusOK, gin.H{
-		"token": token,
-	})
+	h.setTokenCookie(c, response.Token, response.ExpiresAt)
+	apperrors.RespondWithSuccess(c, http.StatusOK, response)
 }
 
 // Logout godoc
 // @Summary Выход из системы
-// @Description Удаление JWT cookie для деавторизации
+// @Description Отзывает текущую сессию на сервере и удаляет cookie
 // @Tags auth
 // @Produce json
-// @Success 200 {object} map[string]interface{} "Выход выполнен"
+// @Success 200 {object} map[string]string
+// @Security BearerAuth
 // @Router /api/logout [post]
 func (h *AuthHandler) Logout(c *gin.Context) {
-	// Удаляем куку безопасным способом (с теми же флагами)
-	h.clearAuthCookie(c)
-	errors.RespondWithSuccess(c, http.StatusOK, gin.H{
-		"message": "Logged out successfully",
-	})
+	if err := h.service.Logout(c.Request.Context(), tokenID(c), actor(c)); err != nil {
+		apperrors.RespondWithError(c, err)
+		return
+	}
+	h.clearTokenCookie(c)
+	apperrors.RespondWithSuccess(c, http.StatusOK, gin.H{"message": "Выход выполнен"})
 }
 
-// GetMe godoc
-// @Summary Получение профиля текущего пользователя
-// @Description Возвращает данные авторизованного пользователя из JWT
+// Me godoc
+// @Summary Профиль текущего пользователя
+// @Description Возвращает данные пользователя по идентификатору из токена
 // @Tags auth
 // @Produce json
-// @Success 200 {object} map[string]interface{} "Профиль пользователя"
-// @Failure 401 {object} map[string]interface{} "Не авторизован"
+// @Success 200 {object} dto.UserResponse
+// @Failure 401 {object} apperrors.AppError
 // @Security BearerAuth
 // @Router /api/me [get]
-func (h *AuthHandler) GetMe(c *gin.Context) {
-	userID, _ := c.Get("userID")
-	userName, _ := c.Get("userName")
-	userRole, _ := c.Get("userRole")
-
-	errors.RespondWithSuccess(c, http.StatusOK, gin.H{
-		"user_id":  userID,
-		"username": userName,
-		"role":     userRole,
-	})
+func (h *AuthHandler) Me(c *gin.Context) {
+	current := actor(c)
+	user, err := h.service.Me(c.Request.Context(), current.ID)
+	if err != nil {
+		apperrors.RespondWithError(c, err)
+		return
+	}
+	apperrors.RespondWithSuccess(c, http.StatusOK, user)
 }

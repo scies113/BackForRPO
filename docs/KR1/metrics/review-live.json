@@ -1,0 +1,108 @@
+[
+  {
+    "check": "Liveness",
+    "status": 200,
+    "expected": 200,
+    "pass": true
+  },
+  {
+    "check": "Readiness PostgreSQL",
+    "status": 200,
+    "expected": 200,
+    "pass": true
+  },
+  {
+    "check": "Admin login",
+    "status": 200,
+    "expected": 200,
+    "pass": true
+  },
+  {
+    "check": "Create match DTO",
+    "status": 201,
+    "expected": 201,
+    "pass": true
+  },
+  {
+    "check": "List pagination",
+    "status": 200,
+    "expected": 200,
+    "pass": true
+  },
+  {
+    "check": "Read match",
+    "status": 200,
+    "expected": 200,
+    "pass": true
+  },
+  {
+    "check": "Update match",
+    "status": 200,
+    "expected": 200,
+    "pass": true
+  },
+  {
+    "check": "ML unavailable bounded timeout",
+    "status": 502,
+    "expected": 502,
+    "pass": true
+  },
+  {
+    "check": "Register user",
+    "status": 201,
+    "expected": 201,
+    "pass": true
+  },
+  {
+    "check": "RBAC denial",
+    "status": 403,
+    "expected": 403,
+    "pass": true
+  },
+  {
+    "check": "Failed login",
+    "status": 401,
+    "expected": 401,
+    "pass": true
+  },
+  {
+    "check": "Audit list",
+    "status": 200,
+    "expected": 200,
+    "pass": true
+  },
+  {
+    "check": "ACCESS_DENIED success=false",
+    "pass": true
+  },
+  {
+    "check": "Delete match",
+    "status": 200,
+    "expected": 200,
+    "pass": true
+  },
+  {
+    "check": "Deleted match hidden",
+    "status": 404,
+    "expected": 404,
+    "pass": true
+  },
+  {
+    "check": "Logout revokes session",
+    "status": 200,
+    "expected": 200,
+    "pass": true
+  },
+  {
+    "check": "Revoked token rejected",
+    "status": 401,
+    "expected": 401,
+    "pass": true
+  },
+  {
+    "check": "Anonymous request rejected",
+    "status": 401,
+    "expected": 401,
+    "pass": true
+  }
+]

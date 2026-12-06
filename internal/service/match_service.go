@@ -1,122 +1,179 @@
 package service
 
 import (
-	"BackendFootball/internal/database"
-	"BackendFootball/internal/errors"
+	"context"
+	stderrors "errors"
+	"strings"
+	"time"
+
+	"BackendFootball/internal/apperrors"
+	"BackendFootball/internal/dto"
 	"BackendFootball/internal/model"
 	"BackendFootball/internal/repository"
-	"fmt"
-	"time"
 )
 
+// MatchService — бизнес-логика работы с матчами.
 type MatchService struct {
-	repo *repository.MatchRepository
+	matches repository.MatchRepository
+	audit   *AuditService
+	tx      repository.TxManager
+	now     func() time.Time
 }
 
-func NewMatchService() *MatchService {
-	return &MatchService{repo: repository.NewMatchRepository()}
+// NewMatchService создаёт сервис матчей.
+func NewMatchService(matches repository.MatchRepository, audit *AuditService, tx repository.TxManager) *MatchService {
+	return &MatchService{matches: matches, audit: audit, tx: tx, now: time.Now}
 }
 
-// CreateMatch - бизнес-процесс создания матча
-func (s *MatchService) CreateMatch(match *model.Match, userID uint, userName string) error {
-	// 1. Валидация
-	if match.HomeTeam == "" || match.AwayTeam == "" {
-		return fmt.Errorf("home_team and away_team are required")
+// Create создаёт матч и фиксирует событие в журнале в одной транзакции.
+func (s *MatchService) Create(ctx context.Context, req dto.CreateMatchRequest, actor dto.Actor) (*model.Match, error) {
+	home := strings.TrimSpace(req.HomeTeam)
+	away := strings.TrimSpace(req.AwayTeam)
+
+	if err := validateMatch(home, away, req.MatchDate, s.now(), false); err != nil {
+		return nil, err
 	}
 
-	if match.HomeTeam == match.AwayTeam {
-		return errors.ErrSameTeams
+	match := &model.Match{
+		HomeTeam:  home,
+		AwayTeam:  away,
+		MatchDate: req.MatchDate,
 	}
 
-	// Проверка даты (не в прошлом)
-	if match.MatchDate.Before(time.Now()) {
-		return errors.ErrInvalidDate
-	}
-
-	// 2. Сохранение
-	if err := s.repo.Create(match); err != nil {
-		return err
-	}
-
-	// 3. Аудит (Обязательно по ТЗ!)
-	s.logAudit(userID, userName, "CREATE", "Match", match.ID)
-
-	return nil
-}
-
-// GetMatchByID - получение матча по ID
-func (s *MatchService) GetMatchByID(id uint) (*model.Match, error) {
-	match, err := s.repo.GetByID(id)
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.matches.Create(ctx, match); err != nil {
+			return err
+		}
+		return s.audit.Log(ctx, AuditEntry{
+			Actor:    actor,
+			Action:   ActionCreate,
+			Entity:   EntityMatch,
+			EntityID: match.ID,
+			Success:  true,
+		})
+	})
 	if err != nil {
-		return nil, errors.ErrMatchNotFound
+		return nil, mapMatchError(err)
 	}
 	return match, nil
 }
 
-// UpdateMatch - бизнес-процесс обновления матча
-func (s *MatchService) UpdateMatch(match *model.Match, id uint, userID uint, userName string) error {
-	// 1. Проверка существования
-	existingMatch, err := s.repo.GetByID(id)
+// Get возвращает матч по идентификатору.
+func (s *MatchService) Get(ctx context.Context, id uint) (*model.Match, error) {
+	match, err := s.matches.GetByID(ctx, id)
 	if err != nil {
-		return errors.ErrMatchNotFound
+		return nil, mapMatchError(err)
 	}
-
-	// 2. Валидация
-	if match.HomeTeam == "" || match.AwayTeam == "" {
-		return fmt.Errorf("home_team and away_team are required")
-	}
-
-	if match.HomeTeam == match.AwayTeam {
-		return errors.ErrSameTeams
-	}
-
-	// 3. Обновление полей
-	existingMatch.HomeTeam = match.HomeTeam
-	existingMatch.AwayTeam = match.AwayTeam
-	existingMatch.MatchDate = match.MatchDate
-
-	if err := s.repo.Update(existingMatch); err != nil {
-		return err
-	}
-
-	// 4. Аудит
-	s.logAudit(userID, userName, "UPDATE", "Match", id)
-
-	return nil
+	return match, nil
 }
 
-// DeleteMatch - бизнес-процесс удаления матча
-func (s *MatchService) DeleteMatch(id uint, userID uint, userName string) error {
-	// 1. Проверка существования
-	_, err := s.repo.GetByID(id)
-	if err != nil {
-		return errors.ErrMatchNotFound
-	}
+// List возвращает страницу матчей.
+func (s *MatchService) List(ctx context.Context, f dto.MatchFilter) (dto.MatchListResponse, error) {
+	f.Normalize()
 
-	// 2. Удаление
-	if err := s.repo.Delete(id); err != nil {
-		return err
-	}
-
-	// 3. Аудит
-	s.logAudit(userID, userName, "DELETE", "Match", id)
-
-	return nil
-}
-
-// logAudit - вспомогательная функция записи в журнал
-func (s *MatchService) logAudit(userID uint, userName, action, entity string, entityID uint) {
-	database.DB.Create(&model.AuditLog{
-		UserID:    userID,
-		UserName:  userName,
-		Action:    action,
-		Entity:    entity,
-		EntityID:  entityID,
-		Timestamp: time.Now(),
+	items, total, err := s.matches.List(ctx, repository.MatchQuery{
+		ListOptions:  repository.ListOptions{Limit: f.Limit, Offset: f.Offset()},
+		Team:         strings.TrimSpace(f.Team),
+		DateFrom:     f.DateFrom,
+		DateTo:       f.DateTo,
+		OnlyUpcoming: f.OnlyUpcoming,
 	})
+	if err != nil {
+		return dto.MatchListResponse{}, err
+	}
+	return dto.NewMatchListResponse(items, total, f), nil
 }
 
-// GetAllMatches - получение всех матчей
-func (s *MatchService) GetAllMatches() ([]model.Match, error) {
-	return s.repo.GetAll()
+// Update изменяет матч и фиксирует событие в журнале.
+func (s *MatchService) Update(ctx context.Context, id uint, req dto.UpdateMatchRequest, actor dto.Actor) (*model.Match, error) {
+	home := strings.TrimSpace(req.HomeTeam)
+	away := strings.TrimSpace(req.AwayTeam)
+
+	var updated *model.Match
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		existing, err := s.matches.GetByID(ctx, id)
+		if err != nil {
+			return err
+		}
+
+		// Корректировать уже прошедший матч (опечатка в названии) разрешено,
+		// а переносить матч в прошлое — нет.
+		allowPast := existing.MatchDate.Before(s.now())
+		if err := validateMatch(home, away, req.MatchDate, s.now(), allowPast); err != nil {
+			return err
+		}
+
+		existing.HomeTeam = home
+		existing.AwayTeam = away
+		existing.MatchDate = req.MatchDate
+
+		if err := s.matches.Update(ctx, existing); err != nil {
+			return err
+		}
+		updated = existing
+
+		return s.audit.Log(ctx, AuditEntry{
+			Actor:    actor,
+			Action:   ActionUpdate,
+			Entity:   EntityMatch,
+			EntityID: existing.ID,
+			Success:  true,
+		})
+	})
+	if err != nil {
+		return nil, mapMatchError(err)
+	}
+	return updated, nil
+}
+
+// Delete удаляет матч и фиксирует событие в журнале.
+func (s *MatchService) Delete(ctx context.Context, id uint, actor dto.Actor) error {
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.matches.Delete(ctx, id); err != nil {
+			return err
+		}
+		return s.audit.Log(ctx, AuditEntry{
+			Actor:    actor,
+			Action:   ActionDelete,
+			Entity:   EntityMatch,
+			EntityID: id,
+			Success:  true,
+		})
+	})
+	if err != nil {
+		return mapMatchError(err)
+	}
+	return nil
+}
+
+// validateMatch проверяет бизнес-правила матча.
+func validateMatch(home, away string, date time.Time, now time.Time, allowPast bool) error {
+	if home == "" || away == "" {
+		return apperrors.ErrInvalidInput.WithDetails("домашняя и гостевая команды обязательны")
+	}
+	if len([]rune(home)) > 100 || len([]rune(away)) > 100 {
+		return apperrors.ErrInvalidInput.WithDetails("название команды не должно превышать 100 символов")
+	}
+	if strings.EqualFold(home, away) {
+		return apperrors.ErrSameTeams
+	}
+	if date.IsZero() {
+		return apperrors.ErrInvalidInput.WithDetails("дата матча обязательна")
+	}
+	if !allowPast && date.Before(now) {
+		return apperrors.ErrInvalidDate
+	}
+	return nil
+}
+
+// mapMatchError переводит ошибки хранилища в прикладные ошибки.
+func mapMatchError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case stderrors.Is(err, repository.ErrNotFound):
+		return apperrors.ErrMatchNotFound
+	default:
+		return err
+	}
 }

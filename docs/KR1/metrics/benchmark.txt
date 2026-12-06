@@ -1,0 +1,2 @@
+﻿BenchmarkPredict_PerRequestClient-12    	     400	    252206 ns/op	         0.5625 tcp-conns/op	   19045 B/op	     132 allocs/op
+BenchmarkPredict_SharedClient-12        	     400	    143256 ns/op	         0.2625 tcp-conns/op	   16443 B/op	     117 allocs/op

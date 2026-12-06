@@ -1,44 +1,87 @@
 package repository
 
 import (
-	"BackendFootball/internal/database"
+	"context"
+	"time"
+
 	"BackendFootball/internal/model"
+
 	"gorm.io/gorm"
 )
 
-type MatchRepository struct {
+type matchRepository struct {
 	db *gorm.DB
 }
 
-func NewMatchRepository() *MatchRepository {
-	return &MatchRepository{db: database.DB}
+// NewMatchRepository создаёт репозиторий матчей.
+func NewMatchRepository(db *gorm.DB) MatchRepository {
+	return &matchRepository{db: db}
 }
 
-// Create - создание матча
-func (r *MatchRepository) Create(match *model.Match) error {
-	return r.db.Create(match).Error
+// Create сохраняет матч.
+func (r *matchRepository) Create(ctx context.Context, match *model.Match) error {
+	return mapError(Conn(ctx, r.db).Create(match).Error)
 }
 
-// GetAll - получение всех матчей
-func (r *MatchRepository) GetAll() ([]model.Match, error) {
-	var matches []model.Match
-	err := r.db.Preload("Prediction").Find(&matches).Error
-	return matches, err
-}
-
-// GetByID - поиск по ID
-func (r *MatchRepository) GetByID(id uint) (*model.Match, error) {
+// GetByID возвращает матч вместе с прогнозом.
+func (r *matchRepository) GetByID(ctx context.Context, id uint) (*model.Match, error) {
 	var match model.Match
-	err := r.db.Preload("Prediction").First(&match, id).Error
-	return &match, err
+	if err := Conn(ctx, r.db).Preload("Prediction").First(&match, id).Error; err != nil {
+		return nil, mapError(err)
+	}
+	return &match, nil
 }
 
-// Update - обновление матча
-func (r *MatchRepository) Update(match *model.Match) error {
-	return r.db.Save(match).Error
+// List возвращает страницу матчей и общее количество подходящих записей.
+func (r *matchRepository) List(ctx context.Context, q MatchQuery) ([]model.Match, int64, error) {
+	build := func() *gorm.DB {
+		db := Conn(ctx, r.db).Model(&model.Match{})
+		if q.Team != "" {
+			db = db.Where("home_team = ? OR away_team = ?", q.Team, q.Team)
+		}
+		if q.DateFrom != nil {
+			db = db.Where("match_date >= ?", *q.DateFrom)
+		}
+		if q.DateTo != nil {
+			db = db.Where("match_date <= ?", *q.DateTo)
+		}
+		if q.OnlyUpcoming {
+			db = db.Where("match_date >= ?", time.Now())
+		}
+		return db
+	}
+
+	var total int64
+	if err := build().Count(&total).Error; err != nil {
+		return nil, 0, mapError(err)
+	}
+
+	var items []model.Match
+	err := build().
+		Preload("Prediction").
+		Order("match_date ASC, id ASC").
+		Limit(q.Limit).
+		Offset(q.Offset).
+		Find(&items).Error
+	if err != nil {
+		return nil, 0, mapError(err)
+	}
+	return items, total, nil
 }
 
-// Delete - удаление матча
-func (r *MatchRepository) Delete(id uint) error {
-	return r.db.Delete(&model.Match{}, id).Error
+// Update сохраняет изменения матча.
+func (r *matchRepository) Update(ctx context.Context, match *model.Match) error {
+	return mapError(Conn(ctx, r.db).Save(match).Error)
+}
+
+// Delete выполняет мягкое удаление матча.
+func (r *matchRepository) Delete(ctx context.Context, id uint) error {
+	res := Conn(ctx, r.db).Delete(&model.Match{}, id)
+	if res.Error != nil {
+		return mapError(res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

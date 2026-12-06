@@ -1,0 +1,32 @@
+goos: windows
+goarch: amd64
+pkg: BackendFootball/internal/ml
+cpu: 13th Gen Intel(R) Core(TM) i5-13420H
+BenchmarkPredict_PerRequestClient-4   	    4209	    266778 ns/op	         0.1834 tcp-conns/op	   10944 B/op	     114 allocs/op
+BenchmarkPredict_PerRequestClient-4   	    4170	    264423 ns/op	         0.2288 tcp-conns/op	   11582 B/op	     117 allocs/op
+BenchmarkPredict_PerRequestClient-4   	    4898	    252509 ns/op	         0.2201 tcp-conns/op	   11478 B/op	     117 allocs/op
+BenchmarkPredict_PerRequestClient-4   	    4810	    253034 ns/op	         0.2370 tcp-conns/op	   11686 B/op	     118 allocs/op
+BenchmarkPredict_PerRequestClient-4   	    4317	    268181 ns/op	         0.2138 tcp-conns/op	   11359 B/op	     116 allocs/op
+BenchmarkPredict_SharedClient-4       	    8084	    178259 ns/op	         0.001237 tcp-conns/op	    8269 B/op	     100 allocs/op
+BenchmarkPredict_SharedClient-4       	    7310	    172613 ns/op	         0.001231 tcp-conns/op	    8272 B/op	     100 allocs/op
+BenchmarkPredict_SharedClient-4       	    6080	    197165 ns/op	         0.001480 tcp-conns/op	    8286 B/op	     100 allocs/op
+BenchmarkPredict_SharedClient-4       	    4076	    262030 ns/op	         0.002453 tcp-conns/op	    8279 B/op	     100 allocs/op
+BenchmarkPredict_SharedClient-4       	    6499	    179212 ns/op	         0.001693 tcp-conns/op	    8280 B/op	     100 allocs/op
+PASS
+ok  	BackendFootball/internal/ml	25.406s
+goos: windows
+goarch: amd64
+pkg: BackendFootball/internal/middleware
+cpu: 13th Gen Intel(R) Core(TM) i5-13420H
+BenchmarkRateLimiterSaturated/Legacy-4         	     688	   2227695 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRateLimiterSaturated/Legacy-4         	     750	   1730236 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRateLimiterSaturated/Legacy-4         	     613	   1963561 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRateLimiterSaturated/Legacy-4         	     766	   1887062 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRateLimiterSaturated/Legacy-4         	     643	   1777188 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRateLimiterSaturated/Fixed-4          	13232298	        96.28 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRateLimiterSaturated/Fixed-4          	10852312	        97.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRateLimiterSaturated/Fixed-4          	12640972	        92.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRateLimiterSaturated/Fixed-4          	13788442	       102.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkRateLimiterSaturated/Fixed-4          	 8044393	       134.7 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	BackendFootball/internal/middleware	19.164s

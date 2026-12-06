@@ -1,112 +1,134 @@
+// Package database отвечает за подключение к PostgreSQL, пул соединений
+// и начальное наполнение справочника ролей.
 package database
 
 import (
+	"context"
 	"fmt"
-	"log"
-	"os"
+	"log/slog"
+	"time"
 
+	"BackendFootball/internal/config"
 	"BackendFootball/internal/model"
+
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
-var DB *gorm.DB
-
-// Connect - подключение к PostgreSQL
-func Connect() error {
-	dsn := fmt.Sprintf(
-		"host=%s user=%s password=%s dbname=%s port=%s sslmode=disable",
-		os.Getenv("DB_HOST"),
-		os.Getenv("DB_USER"),
-		os.Getenv("DB_PASSWORD"),
-		os.Getenv("DB_NAME"),
-		os.Getenv("DB_PORT"),
-	)
-
-	var err error
-	DB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
-	if err != nil {
-		return err
+// Connect открывает пул соединений с PostgreSQL и настраивает его.
+func Connect(cfg *config.Config) (*gorm.DB, error) {
+	gormCfg := &gorm.Config{
+		// TranslateError превращает ошибки драйвера в ошибки GORM
+		// (например, нарушение UNIQUE -> gorm.ErrDuplicatedKey), чтобы
+		// прикладной слой не зависел от конкретного драйвера.
+		TranslateError: true,
+		Logger:         logger.Default.LogMode(logger.Warn),
+	}
+	if cfg.IsTest() {
+		gormCfg.Logger = logger.Default.LogMode(logger.Silent)
 	}
 
-	// Явно создаём таблицу roles (без AutoMigrate, чтобы не создавать лишние данные)
-	err = DB.Table("roles").AutoMigrate(&model.Role{})
+	db, err := gorm.Open(postgres.Open(cfg.DB.DSN()), gormCfg)
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("подключение к БД: %w", err)
 	}
 
-	// Создаём роли по умолчанию
-	createDefaultRoles()
-
-	// Автоматическая миграция остальных таблиц
-	err = DB.AutoMigrate(&model.User{}, &model.Match{}, &model.Prediction{}, &model.AuditLog{})
+	sqlDB, err := db.DB()
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("получение пула соединений: %w", err)
+	}
+	sqlDB.SetMaxOpenConns(cfg.DB.MaxOpenConns)
+	sqlDB.SetMaxIdleConns(cfg.DB.MaxIdleConns)
+	sqlDB.SetConnMaxLifetime(cfg.DB.ConnMaxLifetime)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := sqlDB.PingContext(ctx); err != nil {
+		return nil, fmt.Errorf("проверка соединения с БД: %w", err)
 	}
 
-	// Автоматически создаём дефолтного admin, если его ещё нет
-	SeedDefaultAdmin()
+	// AutoMigrate оставлен только для локальной разработки: в production схема
+	// меняется исключительно через миграции (golang-migrate), иначе появляются
+	// два источника правды и расхождение схемы между окружениями.
+	if cfg.DB.AutoMigrate {
+		if err := AutoMigrate(db); err != nil {
+			return nil, err
+		}
+		slog.Warn("AutoMigrate включён — используйте только для локальной разработки")
+	}
 
+	if err := SeedRoles(db); err != nil {
+		return nil, err
+	}
+
+	return db, nil
+}
+
+// AutoMigrate создаёт/обновляет таблицы по gorm-моделям (только dev).
+func AutoMigrate(db *gorm.DB) error {
+	if err := db.AutoMigrate(
+		&model.Role{},
+		&model.User{},
+		&model.Match{},
+		&model.Prediction{},
+		&model.AuditLog{},
+		&model.Session{},
+	); err != nil {
+		return fmt.Errorf("automigrate: %w", err)
+	}
 	return nil
 }
 
-// createDefaultRoles - создание ролей по умолчанию (admin, operator, analyst, user)
-func createDefaultRoles() {
-	roles := []model.Role{
-		{Name: "admin"},
-		{Name: "operator"},
-		{Name: "analyst"},
-		{Name: "user"},
+// SeedRoles гарантирует наличие базовых ролей.
+func SeedRoles(db *gorm.DB) error {
+	roles := []string{"admin", "operator", "analyst", "user"}
+	for _, name := range roles {
+		role := model.Role{Name: name}
+		if err := db.Where("name = ?", name).FirstOrCreate(&role).Error; err != nil {
+			return fmt.Errorf("создание роли %q: %w", name, err)
+		}
 	}
-	for _, role := range roles {
-		DB.FirstOrCreate(&role, model.Role{Name: role.Name})
-	}
+	return nil
 }
 
-// SeedDefaultAdmin - создаёт дефолтного admin при старте, если ни одного нет.
-// Логин/пароль берётся из .env: ADMIN_EMAIL, ADMIN_PASSWORD.
-// Если не заданы — используются значения по умолчанию.
-func SeedDefaultAdmin() {
+// SeedAdmin создаёт администратора, если ни одного ещё нет.
+// Пароль в лог не выводится: единственный источник — переменные окружения.
+func SeedAdmin(db *gorm.DB, cfg *config.Config) error {
 	var adminRole model.Role
-	if err := DB.Where("name = ?", "admin").First(&adminRole).Error; err != nil {
-		return // Роли ещё нет — пропускаем
+	if err := db.Where("name = ?", "admin").First(&adminRole).Error; err != nil {
+		return fmt.Errorf("роль admin не найдена: %w", err)
 	}
 
-	// Проверяем: есть ли хоть один admin-пользователь?
 	var count int64
-	DB.Model(&model.User{}).Where("role_id = ?", adminRole.ID).Count(&count)
+	if err := db.Model(&model.User{}).Where("role_id = ?", adminRole.ID).Count(&count).Error; err != nil {
+		return fmt.Errorf("подсчёт администраторов: %w", err)
+	}
 	if count > 0 {
-		return // Admin уже существует — ничего не делаем
-	}
-
-	// Берём учётные данные из .env, иначе дефолт
-	email := os.Getenv("ADMIN_EMAIL")
-	password := os.Getenv("ADMIN_PASSWORD")
-	username := os.Getenv("ADMIN_USERNAME")
-	if email == "" {
-		email = "admin@demo.com"
-	}
-	if password == "" {
-		password = "admin123"
-	}
-	if username == "" {
-		username = "admin"
+		return nil
 	}
 
 	admin := &model.User{
-		Username: username,
-		Email:    email,
+		Username: cfg.Admin.Username,
+		Email:    cfg.Admin.Email,
 		RoleID:   adminRole.ID,
 	}
-	if err := admin.SetPassword(password); err != nil {
-		log.Printf("[SEED] Ошибка хеширования пароля admin: %v", err)
-		return
+	if err := admin.SetPassword(cfg.Admin.Password); err != nil {
+		return fmt.Errorf("хеширование пароля администратора: %w", err)
+	}
+	if err := db.Create(admin).Error; err != nil {
+		return fmt.Errorf("создание администратора: %w", err)
 	}
 
-	if err := DB.Create(admin).Error; err != nil {
-		log.Printf("[SEED] Ошибка создания дефолтного admin: %v", err)
-		return
-	}
+	slog.Info("создан администратор по умолчанию", "email", cfg.Admin.Email)
+	return nil
+}
 
-	log.Printf("[SEED] ✅ Дефолтный admin создан: email=%s password=%s", email, password)
+// Close закрывает пул соединений.
+func Close(db *gorm.DB) error {
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.Close()
 }

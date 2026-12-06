@@ -1,0 +1,49 @@
+ЖИВОЙ ПРОГОН КР1 — 2026-10-25 22:38:43
+Стенд: PostgreSQL 15 (Docker), схема v7, APP_ENV=development, ML-сервис не запущен
+================================================================================================================
+01 GET /healthz                                    200  PASS
+      {"status":"ok"}
+02 POST /api/login (admin)                         200  PASS
+      [Ответ авторизации скрыт: JWT не сохраняется в отчёте]
+03 POST /api/matches (admin)                       201  PASS
+      {"id":1,"home_team":"Arsenal","away_team":"Chelsea","match_date":"2030-06-01T15:00:00Z","created_at":"2026-10-25T22:38:44.1726397+03:00"}
+      создан матч id=1
+04 GET /api/matches?limit=10                       200  PASS
+      {"data":[{"id":1,"home_team":"Arsenal","away_team":"Chelsea","match_date":"2030-06-01T18:00:00+03:00","created_at":"2026-10-25T22:38:44.172639+03:00"}],"pagination":{"page":1,"limit":10,"tot
+05 POST /api/predict/:id (ML не запущен)           502  PASS
+      {"code":"PREDICTION_FAILED","message":"Не удалось получить прогноз","status":502,"details":"Сервис прогнозирования временно недоступен, попробуйте позже."}
+      штатная деградация: ML недоступен, клиент получает 502 и понятный текст
+
+06 POST /api/admin/users (role=user)               201  PASS
+      {"id":2,"username":"fan_live","email":"fan_live@example.com","role":"user"}
+07 POST /api/login (fan_live)                      200  PASS
+      [Ответ авторизации скрыт: JWT не сохраняется в отчёте]
+08 POST /api/matches ролью user (RBAC)             403  PASS
+      {"code":"FORBIDDEN","message":"Недостаточно прав","status":403}
+09 GET /api/audit (admin)                          200  PASS
+      {"data":[{"id":5,"user_id":2,"user_name":"fan_live","action":"ACCESS_DENIED","entity_type":"Endpoint","entity_id":0,"detail":"POST /api/matches","success":true,"ip":"127.0.0.1","user_agent":
+      записей: 5; действия: ACCESS_DENIED, LOGIN, CREATE
+      ACCESS_DENIED: 1 (ожидалось >= 1); записей с IP: 5
+
+10 POST /api/logout (admin)                        200  PASS
+      {"message":"Выход выполнен"}
+11 GET отозванным токеном                          401  PASS
+      {"code":"TOKEN_REVOKED","message":"Сессия завершена, требуется повторный вход","status":401}
+12 повторный вход admin                            200  PASS
+      [Ответ авторизации скрыт: JWT не сохраняется в отчёте]
+13 mass assignment: id=999 в теле                  201  PASS
+      {"id":2,"home_team":"Spurs","away_team":"Fulham","match_date":"2030-08-01T15:00:00Z","created_at":"2026-10-25T22:38:47.591179+03:00"}
+      создан матч id=2; клиентский id=999 проигнорирован: PASS
+14 одинаковые команды (разный регистр)             400  PASS
+      {"code":"SAME_TEAMS","message":"Команды не могут совпадать","status":400}
+15 дата в прошлом                                  400  PASS
+      {"code":"INVALID_DATE","message":"Дата матча не может быть в прошлом","status":400}
+16 нечисловой id в пути                            400  PASS
+      {"code":"INVALID_INPUT","message":"Некорректные входные данные","status":400,"details":"идентификатор должен быть положительным числом"}
+17 запрос без токена                               401  PASS
+      {"code":"TOKEN_REQUIRED","message":"Требуется токен авторизации","status":401}
+18 неверный пароль                                 401  PASS
+      {"code":"INVALID_CREDENTIALS","message":"Неверный email или пароль","status":401}
+================================================================================================================
+Итог: 18 из 18 проверок PASS
+

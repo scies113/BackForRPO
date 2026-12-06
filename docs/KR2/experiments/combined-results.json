@@ -1,0 +1,326 @@
+{
+  "import": {
+    "legacy": 9380,
+    "fpl_prior": 1520,
+    "fpl_fresh": 100,
+    "matched_between_sources": 1110,
+    "yellow_disagreements": 25,
+    "red_disagreements": 3,
+    "legacy_only": 8270
+  },
+  "fresh_player_import": {
+    "raw_rows": 6562,
+    "exact_duplicates": 0,
+    "assistant_manager_rows": 0,
+    "retained_players": 3084,
+    "unused_player_rows": 3478
+  },
+  "source_commit": "7ca01d3821a68ced454cd1f2195be40ed697629b",
+  "train_long": 9790,
+  "train_short": 1140,
+  "validation_count": 380,
+  "test_count": 100,
+  "test_first_day": "2026-08-21",
+  "test_last_day": "2026-11-08",
+  "test_outcomes": {
+    "A": 31,
+    "D": 27,
+    "H": 42
+  },
+  "selected_family": "logistic",
+  "passed_independent_gate": true,
+  "validation": {
+    "short_xgboost": {
+      "accuracy": 0.4842105263157895,
+      "log_loss": 1.0689860582351685,
+      "brier": 0.6411369854212677,
+      "confusion": [
+        [
+          55,
+          0,
+          59
+        ],
+        [
+          40,
+          3,
+          61
+        ],
+        [
+          30,
+          6,
+          126
+        ]
+      ]
+    },
+    "long_xgboost": {
+      "accuracy": 0.4842105263157895,
+      "log_loss": 1.039986491203308,
+      "brier": 0.6244947258712026,
+      "confusion": [
+        [
+          53,
+          0,
+          61
+        ],
+        [
+          38,
+          0,
+          66
+        ],
+        [
+          31,
+          0,
+          131
+        ]
+      ]
+    },
+    "short_logistic": {
+      "accuracy": 0.4763157894736842,
+      "log_loss": 1.0348931831161858,
+      "brier": 0.6218826512917613,
+      "confusion": [
+        [
+          59,
+          2,
+          53
+        ],
+        [
+          41,
+          3,
+          60
+        ],
+        [
+          42,
+          1,
+          119
+        ]
+      ]
+    },
+    "long_logistic": {
+      "accuracy": 0.4842105263157895,
+      "log_loss": 1.031218477333418,
+      "brier": 0.6204310119601455,
+      "confusion": [
+        [
+          52,
+          0,
+          62
+        ],
+        [
+          37,
+          0,
+          67
+        ],
+        [
+          30,
+          0,
+          132
+        ]
+      ]
+    }
+  },
+  "test": {
+    "always_home": {
+      "accuracy": 0.42,
+      "log_loss": null,
+      "brier": 1.16,
+      "confusion": [
+        [
+          0,
+          0,
+          31
+        ],
+        [
+          0,
+          0,
+          27
+        ],
+        [
+          0,
+          0,
+          42
+        ]
+      ]
+    },
+    "short_frequencies": {
+      "accuracy": 0.42,
+      "log_loss": 1.0826483397174396,
+      "brier": 0.6555595567867034,
+      "confusion": [
+        [
+          0,
+          0,
+          31
+        ],
+        [
+          0,
+          0,
+          27
+        ],
+        [
+          0,
+          0,
+          42
+        ]
+      ]
+    },
+    "short_xgboost": {
+      "accuracy": 0.49,
+      "log_loss": 1.0472865104675293,
+      "brier": 0.6243496376597598,
+      "confusion": [
+        [
+          14,
+          0,
+          17
+        ],
+        [
+          8,
+          2,
+          17
+        ],
+        [
+          8,
+          1,
+          33
+        ]
+      ]
+    },
+    "short_logistic": {
+      "accuracy": 0.45,
+      "log_loss": 1.05197572573306,
+      "brier": 0.6329231452249323,
+      "confusion": [
+        [
+          15,
+          0,
+          16
+        ],
+        [
+          11,
+          1,
+          15
+        ],
+        [
+          13,
+          0,
+          29
+        ]
+      ]
+    },
+    "long_frequencies": {
+      "accuracy": 0.42,
+      "log_loss": 1.083797716196625,
+      "brier": 0.656665969005917,
+      "confusion": [
+        [
+          0,
+          0,
+          31
+        ],
+        [
+          0,
+          0,
+          27
+        ],
+        [
+          0,
+          0,
+          42
+        ]
+      ]
+    },
+    "long_xgboost": {
+      "accuracy": 0.48,
+      "log_loss": 1.0222203731536865,
+      "brier": 0.6129997444597481,
+      "confusion": [
+        [
+          15,
+          0,
+          16
+        ],
+        [
+          9,
+          0,
+          18
+        ],
+        [
+          9,
+          0,
+          33
+        ]
+      ]
+    },
+    "long_logistic": {
+      "accuracy": 0.46,
+      "log_loss": 1.0356403991468364,
+      "brier": 0.6208653500795722,
+      "confusion": [
+        [
+          16,
+          0,
+          15
+        ],
+        [
+          10,
+          0,
+          17
+        ],
+        [
+          12,
+          0,
+          30
+        ]
+      ]
+    }
+  },
+  "lineups": {
+    "train": 1140,
+    "test": 100,
+    "with_xi": {
+      "accuracy": 0.49,
+      "log_loss": 1.0018028020858765,
+      "brier": 0.6007414364433487,
+      "confusion": [
+        [
+          15,
+          1,
+          15
+        ],
+        [
+          7,
+          2,
+          18
+        ],
+        [
+          10,
+          0,
+          32
+        ]
+      ]
+    },
+    "team_only_same_matches": {
+      "accuracy": 0.49,
+      "log_loss": 1.0472865104675293,
+      "brier": 0.6243496376597598,
+      "confusion": [
+        [
+          14,
+          0,
+          17
+        ],
+        [
+          8,
+          2,
+          17
+        ],
+        [
+          8,
+          1,
+          33
+        ]
+      ]
+    }
+  }
+}

@@ -1,184 +1,173 @@
 package handler
 
 import (
-	"BackendFootball/internal/errors"
-	"BackendFootball/internal/model"
-	"BackendFootball/internal/service"
 	"net/http"
-	"strconv"
+
+	"BackendFootball/internal/apperrors"
+	"BackendFootball/internal/dto"
 
 	"github.com/gin-gonic/gin"
 )
 
+// MatchHandler — HTTP-слой работы с матчами.
 type MatchHandler struct {
-	service *service.MatchService
+	service MatchService
 }
 
-func NewMatchHandler() *MatchHandler {
-	return &MatchHandler{service: service.NewMatchService()}
+// NewMatchHandler создаёт хендлер матчей.
+func NewMatchHandler(service MatchService) *MatchHandler {
+	return &MatchHandler{service: service}
 }
 
-// CreateMatch godoc
+// Create godoc
 // @Summary Создание матча
-// @Description Создание нового матча (доступно: admin, operator)
+// @Description Создаёт матч. Доступно ролям admin, operator, analyst.
 // @Tags matches
 // @Accept json
 // @Produce json
-// @Param input body model.Match true "Данные матча"
-// @Success 201 {object} map[string]interface{} "Матч создан"
-// @Failure 400 {object} map[string]interface{} "Ошибка валидации"
-// @Failure 401 {object} map[string]interface{} "Не авторизован"
-// @Failure 403 {object} map[string]interface{} "Недостаточно прав"
-// @Failure 500 {object} map[string]interface{} "Внутренняя ошибка"
+// @Param input body dto.CreateMatchRequest true "Данные матча"
+// @Success 201 {object} dto.MatchResponse
+// @Failure 400 {object} apperrors.AppError
+// @Failure 403 {object} apperrors.AppError
 // @Security BearerAuth
 // @Router /api/matches [post]
-func (h *MatchHandler) CreateMatch(c *gin.Context) {
-	var input model.Match
-	if err := c.ShouldBindJSON(&input); err != nil {
-		errors.RespondWithError(c, errors.NewAppErrorWithDetails(
-			errors.INVALID_INPUT, "Некорректные данные матча", http.StatusBadRequest, err.Error(),
-		))
+func (h *MatchHandler) Create(c *gin.Context) {
+	var req dto.CreateMatchRequest
+	if err := bindJSON(c, &req); err != nil {
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	// Получаем пользователя из контекста (после middleware авторизации)
-	userID, _ := c.Get("userID")
-	userName, _ := c.Get("userName")
-
-	if err := h.service.CreateMatch(&input, userID.(uint), userName.(string)); err != nil {
-		errors.RespondWithError(c, err)
+	match, err := h.service.Create(c.Request.Context(), req, actor(c))
+	if err != nil {
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	errors.RespondWithSuccess(c, http.StatusCreated, gin.H{"message": "Матч создан", "id": input.ID})
+	apperrors.RespondWithSuccess(c, http.StatusCreated, dto.NewMatchResponse(match))
 }
 
-// GetAllMatches godoc
-// @Summary Получение всех матчей
-// @Description Получение списка всех матчей с прогнозами
+// List godoc
+// @Summary Список матчей
+// @Description Постраничный список матчей с фильтрацией по команде, датам и признаку «предстоящие»
 // @Tags matches
 // @Produce json
-// @Success 200 {array} model.Match "Список матчей"
-// @Failure 401 {object} map[string]interface{} "Не авторизован"
-// @Failure 500 {object} map[string]interface{} "Внутренняя ошибка"
+// @Param page query int false "Номер страницы" default(1)
+// @Param limit query int false "Размер страницы (1..100)" default(20)
+// @Param team query string false "Название команды (дома или в гостях)"
+// @Param date_from query string false "Дата с (YYYY-MM-DD)"
+// @Param date_to query string false "Дата по (YYYY-MM-DD)"
+// @Param upcoming query bool false "Только предстоящие матчи"
+// @Success 200 {object} dto.MatchListResponse
+// @Failure 400 {object} apperrors.AppError
 // @Security BearerAuth
 // @Router /api/matches [get]
-func (h *MatchHandler) GetAllMatches(c *gin.Context) {
-	matches, err := h.service.GetAllMatches()
+func (h *MatchHandler) List(c *gin.Context) {
+	dateFrom, err := parseDate(c.Query("date_from"))
 	if err != nil {
-		errors.RespondWithError(c, err)
+		apperrors.RespondWithError(c, err)
 		return
 	}
-	errors.RespondWithSuccess(c, http.StatusOK, matches)
+	dateTo, err := parseDate(c.Query("date_to"))
+	if err != nil {
+		apperrors.RespondWithError(c, err)
+		return
+	}
+
+	filter := dto.MatchFilter{
+		Page:         intQuery(c, "page", 1),
+		Limit:        intQuery(c, "limit", 20),
+		Team:         c.Query("team"),
+		DateFrom:     dateFrom,
+		DateTo:       dateTo,
+		OnlyUpcoming: boolQuery(c, "upcoming"),
+	}
+
+	result, err := h.service.List(c.Request.Context(), filter)
+	if err != nil {
+		apperrors.RespondWithError(c, err)
+		return
+	}
+	statusOK(c, result)
 }
 
-// GetMatchByID godoc
-// @Summary Получение матча по ID
-// @Description Получение информации о конкретном матче по его ID
+// Get godoc
+// @Summary Матч по идентификатору
 // @Tags matches
 // @Produce json
 // @Param id path int true "ID матча"
-// @Success 200 {object} model.Match "Данные матча"
-// @Failure 400 {object} map[string]interface{} "Некорректный ID"
-// @Failure 401 {object} map[string]interface{} "Не авторизован"
-// @Failure 404 {object} map[string]interface{} "Матч не найден"
+// @Success 200 {object} dto.MatchResponse
+// @Failure 404 {object} apperrors.AppError
 // @Security BearerAuth
 // @Router /api/matches/{id} [get]
-func (h *MatchHandler) GetMatchByID(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
+func (h *MatchHandler) Get(c *gin.Context) {
+	id, err := parseID(c, "id")
 	if err != nil {
-		errors.RespondWithError(c, errors.NewAppError(
-			errors.INVALID_INPUT, "Некорректный ID матча", http.StatusBadRequest,
-		))
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	match, err := h.service.GetMatchByID(uint(id))
+	match, err := h.service.Get(c.Request.Context(), id)
 	if err != nil {
-		errors.RespondWithError(c, err)
+		apperrors.RespondWithError(c, err)
 		return
 	}
-
-	errors.RespondWithSuccess(c, http.StatusOK, match)
+	statusOK(c, dto.NewMatchResponse(match))
 }
 
-// UpdateMatch godoc
+// Update godoc
 // @Summary Обновление матча
-// @Description Обновление данных матча по ID (доступно: admin, operator)
+// @Description Изменяет матч. Доступно ролям admin, operator, analyst.
 // @Tags matches
 // @Accept json
 // @Produce json
 // @Param id path int true "ID матча"
-// @Param input body model.Match true "Обновлённые данные матча"
-// @Success 200 {object} map[string]interface{} "Матч обновлён"
-// @Failure 400 {object} map[string]interface{} "Ошибка валидации"
-// @Failure 401 {object} map[string]interface{} "Не авторизован"
-// @Failure 403 {object} map[string]interface{} "Недостаточно прав"
-// @Failure 404 {object} map[string]interface{} "Матч не найден"
+// @Param input body dto.UpdateMatchRequest true "Новые данные матча"
+// @Success 200 {object} dto.MatchResponse
+// @Failure 400 {object} apperrors.AppError
+// @Failure 404 {object} apperrors.AppError
 // @Security BearerAuth
 // @Router /api/matches/{id} [put]
-func (h *MatchHandler) UpdateMatch(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
+func (h *MatchHandler) Update(c *gin.Context) {
+	id, err := parseID(c, "id")
 	if err != nil {
-		errors.RespondWithError(c, errors.NewAppError(
-			errors.INVALID_INPUT, "Некорректный ID матча", http.StatusBadRequest,
-		))
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	var input model.Match
-	if err := c.ShouldBindJSON(&input); err != nil {
-		errors.RespondWithError(c, errors.NewAppErrorWithDetails(
-			errors.INVALID_INPUT, "Некорректные данные матча", http.StatusBadRequest, err.Error(),
-		))
+	var req dto.UpdateMatchRequest
+	if err := bindJSON(c, &req); err != nil {
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	// Получаем пользователя из контекста
-	userID, _ := c.Get("userID")
-	userName, _ := c.Get("userName")
-
-	if err := h.service.UpdateMatch(&input, uint(id), userID.(uint), userName.(string)); err != nil {
-		errors.RespondWithError(c, err)
+	match, err := h.service.Update(c.Request.Context(), id, req, actor(c))
+	if err != nil {
+		apperrors.RespondWithError(c, err)
 		return
 	}
-
-	errors.RespondWithSuccess(c, http.StatusOK, gin.H{"message": "Матч обновлён"})
+	statusOK(c, dto.NewMatchResponse(match))
 }
 
-// DeleteMatch godoc
+// Delete godoc
 // @Summary Удаление матча
-// @Description Удаление матча по ID (доступно: admin, operator)
 // @Tags matches
 // @Produce json
 // @Param id path int true "ID матча"
-// @Success 200 {object} map[string]interface{} "Матч удалён"
-// @Failure 400 {object} map[string]interface{} "Некорректный ID"
-// @Failure 401 {object} map[string]interface{} "Не авторизован"
-// @Failure 403 {object} map[string]interface{} "Недостаточно прав"
-// @Failure 404 {object} map[string]interface{} "Матч не найден"
+// @Success 200 {object} map[string]string
+// @Failure 404 {object} apperrors.AppError
 // @Security BearerAuth
 // @Router /api/matches/{id} [delete]
-func (h *MatchHandler) DeleteMatch(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
+func (h *MatchHandler) Delete(c *gin.Context) {
+	id, err := parseID(c, "id")
 	if err != nil {
-		errors.RespondWithError(c, errors.NewAppError(
-			errors.INVALID_INPUT, "Некорректный ID матча", http.StatusBadRequest,
-		))
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	// Получаем пользователя из контекста
-	userID, _ := c.Get("userID")
-	userName, _ := c.Get("userName")
-
-	if err := h.service.DeleteMatch(uint(id), userID.(uint), userName.(string)); err != nil {
-		errors.RespondWithError(c, err)
+	if err := h.service.Delete(c.Request.Context(), id, actor(c)); err != nil {
+		apperrors.RespondWithError(c, err)
 		return
 	}
-
-	errors.RespondWithSuccess(c, http.StatusOK, gin.H{"message": "Матч удалён"})
+	statusOK(c, gin.H{"message": "Матч удалён", "id": id})
 }

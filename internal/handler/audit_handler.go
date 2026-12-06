@@ -1,58 +1,63 @@
 package handler
 
 import (
-	"BackendFootball/internal/errors"
-	"BackendFootball/internal/service"
-	"strconv"
+	"BackendFootball/internal/apperrors"
+	"BackendFootball/internal/dto"
 
 	"github.com/gin-gonic/gin"
 )
 
+// AuditHandler — HTTP-слой журнала аудита.
 type AuditHandler struct {
-	service *service.AuditService
+	service AuditService
 }
 
-func NewAuditHandler() *AuditHandler {
-	return &AuditHandler{service: service.NewAuditService()}
+// NewAuditHandler создаёт хендлер аудита.
+func NewAuditHandler(service AuditService) *AuditHandler {
+	return &AuditHandler{service: service}
 }
 
 // GetAuditLogs godoc
-// @Summary Получение журнала аудита
-// @Description Получение записей журнала аудита с фильтрацией и пагинацией (только для admin)
+// @Summary Журнал аудита
+// @Description Постраничный журнал действий с фильтрацией. Доступно только admin.
 // @Tags audit
-// @Accept json
 // @Produce json
-// @Param user_id query string false "Фильтр по ID пользователя"
-// @Param action query string false "Фильтр по действию (CREATE, UPDATE, DELETE, LOGIN, PREDICT)"
-// @Param date_from query string false "Дата начала (формат: 2006-01-02)"
-// @Param date_to query string false "Дата окончания (формат: 2006-01-02)"
+// @Param user_id query int false "Фильтр по ID пользователя"
+// @Param action query string false "Фильтр по действию (CREATE, UPDATE, DELETE, LOGIN, PREDICT, ...)"
+// @Param date_from query string false "Дата с (YYYY-MM-DD)"
+// @Param date_to query string false "Дата по (YYYY-MM-DD)"
 // @Param page query int false "Номер страницы" default(1)
-// @Param limit query int false "Количество записей на странице" default(50)
-// @Success 200 {object} service.AuditResponse
-// @Failure 401 {object} map[string]interface{}
-// @Failure 403 {object} map[string]interface{}
-// @Failure 500 {object} map[string]interface{}
+// @Param limit query int false "Размер страницы (1..200)" default(50)
+// @Success 200 {object} dto.AuditListResponse
+// @Failure 400 {object} apperrors.AppError
+// @Failure 403 {object} apperrors.AppError
 // @Security BearerAuth
 // @Router /api/audit [get]
 func (h *AuditHandler) GetAuditLogs(c *gin.Context) {
-	// Считываем query-параметры фильтрации
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
-
-	filter := service.AuditFilter{
-		UserID:   c.Query("user_id"),
-		Action:   c.Query("action"),
-		DateFrom: c.Query("date_from"),
-		DateTo:   c.Query("date_to"),
-		Page:     page,
-		Limit:    limit,
-	}
-
-	result, err := h.service.GetLogsFiltered(filter)
+	dateFrom, err := parseDate(c.Query("date_from"))
 	if err != nil {
-		errors.RespondWithError(c, err)
+		apperrors.RespondWithError(c, err)
+		return
+	}
+	dateTo, err := parseDate(c.Query("date_to"))
+	if err != nil {
+		apperrors.RespondWithError(c, err)
 		return
 	}
 
-	errors.RespondWithSuccess(c, 200, result)
+	filter := dto.AuditFilter{
+		UserID:   uint(intQuery(c, "user_id", 0)),
+		Action:   c.Query("action"),
+		DateFrom: dateFrom,
+		DateTo:   dateTo,
+		Page:     intQuery(c, "page", 1),
+		Limit:    intQuery(c, "limit", 50),
+	}
+
+	result, err := h.service.List(c.Request.Context(), filter)
+	if err != nil {
+		apperrors.RespondWithError(c, err)
+		return
+	}
+	statusOK(c, result)
 }

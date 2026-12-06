@@ -135,6 +135,18 @@ venv/
 env.bak/
 venv.bak/
 
+# Воспроизводимая сборка отчёта КР1 и КР3 (общее правило build/ выше не применяется).
+!docs/KR1/build/
+!docs/KR1/build/**
+!docs/KR1/metrics/review-coverage.out
+!docs/KR3/build/
+!docs/KR3/build/*.py
+!docs/KR3/build/*.ps1
+docs/KR3/build/preview_pages/
+docs/KR3/build/*.pdf
+.pytest_cache/
+.tmp/
+
 # Но мы ДОЛЖНЫ оставить модели и датасет (иначе Dockerfile ML сломается)
 !ml_model/*.csv
 !ml_model/*.pkl

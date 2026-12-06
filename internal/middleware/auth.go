@@ -1,113 +1,105 @@
 package middleware
 
 import (
-	"BackendFootball/internal/model"
-	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"net/http"
-	"os"
+	"context"
 	"strings"
-	"time"
+
+	"BackendFootball/internal/apperrors"
+	"BackendFootball/internal/dto"
+
+	"github.com/gin-gonic/gin"
 )
 
-//Claims - структура токена
-type Claims struct {
-	UserID   uint   `json:"user_id"`
-	Username string `json:"username"`
-	Role     string `json:"role"`
-	jwt.RegisteredClaims
+// Authenticator проверяет токен и возвращает актора вместе с идентификатором сессии.
+type Authenticator interface {
+	Authenticate(ctx context.Context, rawToken string) (dto.AuthResult, error)
 }
 
-// AuthMiddleware - проверка JWT токена
-// Токен может быть передан:
-// 1. В заголовке Authorization: Bearer <token>
-// 2. В куки с именем "token"
-func AuthMiddleware() gin.HandlerFunc {
+// DenialRecorder фиксирует отказы в доступе (проверка ролей).
+type DenialRecorder interface {
+	RecordAccessDenied(ctx context.Context, actor dto.Actor, path string)
+}
+
+// Auth проверяет токен и кладёт актора в контекст запроса.
+//
+// Токен принимается из заголовка Authorization: Bearer <token> либо из
+// HttpOnly cookie "token". Проверка подписи, срока действия и состояния
+// серверной сессии выполняется в Authenticator.
+func Auth(authenticator Authenticator) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		var tokenString string
-
-		// Пробуем получить токен из заголовка Authorization
-		authHeader := c.GetHeader("Authorization")
-		if authHeader != "" {
-			// Проверка формата "Bearer <token>"
-			parts := strings.Split(authHeader, " ")
-			if len(parts) == 2 && parts[0] == "Bearer" {
-				tokenString = parts[1]
-			}
-		}
-
-		// Если токен не найден в заголовке, пробуем куки
-		if tokenString == "" {
-			if cookie, err := c.Cookie("token"); err == nil {
-				tokenString = cookie
-			}
-		}
-
-		// Токен не найден нигде
-		if tokenString == "" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Token required"})
+		raw := extractToken(c)
+		if raw == "" {
+			apperrors.RespondWithError(c, apperrors.ErrTokenRequired)
 			c.Abort()
 			return
 		}
 
-		// Парсинг и проверка токена
-		claims := &Claims{}
-		token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-			return []byte(os.Getenv("JWT_SECRET")), nil
-		})
-
-		if err != nil || !token.Valid {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired token"})
+		result, err := authenticator.Authenticate(c.Request.Context(), raw)
+		if err != nil {
+			apperrors.RespondWithError(c, err)
 			c.Abort()
 			return
 		}
 
-		// Сохраняем данные пользователя в контекст
-		c.Set("userID", claims.UserID)
-		c.Set("userName", claims.Username)
-		c.Set("userRole", claims.Role)
+		actor := result.Actor
+		actor.IP = c.ClientIP()
+		actor.UserAgent = c.Request.UserAgent()
+		actor.RequestID = RequestIDFrom(c)
 
+		c.Set(ctxActor, actor)
+		c.Set(ctxTokenID, result.TokenID)
 		c.Next()
 	}
 }
 
-// RoleMiddleware - проверка роли (например, только оператор может создавать матчи)
-func RoleMiddleware(requiredRoles ...string) gin.HandlerFunc {
+// RequireRoles пропускает только пользователей с одной из разрешённых ролей.
+// Отказы фиксируются в журнале аудита (если передан denier).
+func RequireRoles(denier DenialRecorder, roles ...string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(roles))
+	for _, r := range roles {
+		allowed[strings.ToLower(r)] = struct{}{}
+	}
+
 	return func(c *gin.Context) {
-		userRole, exists := c.Get("userRole")
-		if !exists {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Role not found"})
+		actor, ok := ActorFrom(c)
+		if !ok {
+			apperrors.RespondWithError(c, apperrors.ErrForbidden)
 			c.Abort()
 			return
 		}
 
-		// Проверка, есть ли роль пользователя в списке разрешённых
-		for _, role := range requiredRoles {
-			if userRole == role {
-				c.Next()
-				return
+		if _, ok := allowed[strings.ToLower(actor.Role)]; !ok {
+			if denier != nil {
+				denier.RecordAccessDenied(c.Request.Context(), actor, c.Request.Method+" "+c.Request.URL.Path)
 			}
+			apperrors.RespondWithError(c, apperrors.ErrForbidden)
+			c.Abort()
+			return
 		}
-
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Insufficient permissions"})
-		c.Abort()
+		c.Next()
 	}
 }
 
-// GenerateToken - генерация JWT токена
-func GenerateToken(user *model.User, roleName string) (string, error) {
-	expireHours := 24
-
-	claims := &Claims{
-		UserID:   user.ID,
-		Username: user.Username,
-		Role:     roleName,
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour * time.Duration(expireHours))),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-		},
+// TokenIDFrom возвращает идентификатор текущей сессии (claim jti).
+func TokenIDFrom(c *gin.Context) string {
+	if v, ok := c.Get(ctxTokenID); ok {
+		if s, ok := v.(string); ok {
+			return s
+		}
 	}
+	return ""
+}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString([]byte(os.Getenv("JWT_SECRET")))
+// extractToken достаёт токен из заголовка Authorization или из cookie.
+func extractToken(c *gin.Context) string {
+	if header := c.GetHeader("Authorization"); header != "" {
+		parts := strings.SplitN(header, " ", 2)
+		if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+			return strings.TrimSpace(parts[1])
+		}
+	}
+	if cookie, err := c.Request.Cookie("token"); err == nil && cookie.Value != "" {
+		return cookie.Value
+	}
+	return ""
 }

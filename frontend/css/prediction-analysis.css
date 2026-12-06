@@ -1,0 +1,226 @@
+.analysis-open {
+    margin-top: 16px;
+}
+
+.analysis-dialog {
+    --home: #53a4ff;
+    --away: #ff6d79;
+    --panel: #16202b;
+    width: min(940px, calc(100% - 24px));
+    max-height: min(92dvh, 960px);
+    margin: auto;
+    padding: 0;
+    overflow: auto;
+    border: 1px solid #344354;
+    border-radius: var(--radius-xl);
+    background: #101821;
+    color: var(--text);
+    color-scheme: dark;
+    box-shadow: 0 24px 90px #0009;
+}
+
+.analysis-dialog::backdrop { background: #05090dd9; }
+.analysis-dialog :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.analysis-heading, .analysis-section { padding: 22px 28px; }
+.analysis-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid #2b3a4a;
+}
+.analysis-heading h2 { margin: 0; font-size: clamp(1.25rem, 4vw, 1.65rem); line-height: 1.25; }
+.analysis-league, .analysis-note, .analysis-status, .analysis-run p { color: #b1c1d0; font-size: .87rem; }
+.analysis-note a { color: #9bd5ff; text-decoration: underline; }
+.analysis-league time:not(:empty)::before { content: " · "; }
+.analysis-status { padding: 18px 28px; }
+.analysis-status:empty { display: none; }
+
+.analysis-fixture {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding: 24px 20px;
+    background: linear-gradient(110deg, #122946, #121c27 48%, #341e2a);
+}
+.analysis-fixture-team { display: grid; justify-items: center; text-align: center; gap: 5px; overflow-wrap: anywhere; }
+.analysis-fixture-logo {
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    margin-bottom: 5px;
+    border: 1px solid #ffffff26;
+    border-radius: 16px;
+    background: #ffffff0a;
+    font-weight: 800;
+}
+.analysis-fixture-logo img { width: 40px; height: 40px; object-fit: contain; }
+.analysis-fixture-versus { color: #c4d0dc; font-size: 1.5rem; }
+.analysis-home { color: var(--home); }
+.analysis-away { color: var(--away); }
+
+.analysis-tabs {
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    padding: 7px;
+    background: #0c131b;
+    border-bottom: 1px solid #283543;
+}
+.analysis-tabs button {
+    min-height: 42px;
+    padding: 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: #bac7d4;
+    font: inherit;
+    font-size: .9rem;
+    font-weight: 650;
+    line-height: 1.2;
+    cursor: pointer;
+}
+.analysis-tabs button:hover { background: #1d2936; }
+.analysis-tabs button[aria-selected="true"] { background: #233544; color: #f0f7fc; border-color: #4c667b; }
+.analysis-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
+.analysis-section h3 { margin: 0 0 4px; font-size: 1.18rem; }
+.analysis-section > .analysis-note { margin: 0 0 14px; }
+
+.analysis-stat-list { display: grid; gap: 10px; }
+.analysis-stat {
+    display: grid;
+    grid-template-columns: minmax(3rem, 1fr) minmax(0, 3fr) minmax(3rem, 1fr);
+    gap: 5px 12px;
+    align-items: center;
+    padding: 10px 14px;
+    border: 1px solid #2b3a4a;
+    border-radius: 10px;
+    background: var(--panel);
+    text-align: center;
+}
+.analysis-stat strong { font-variant-numeric: tabular-nums; }
+.analysis-stat-bars { display: flex; grid-column: 1 / -1; gap: 3px; height: 3px; overflow: hidden; border-radius: 4px; }
+.analysis-stat-bars span { background: var(--home); }
+.analysis-stat-bars span + span { background: var(--away); }
+
+.analysis-pitch-labels {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    max-width: 480px;
+    margin: 0 auto 10px;
+    font-weight: 700;
+    font-size: .9rem;
+}
+.analysis-pitch-labels span:last-child { text-align: right; }
+.analysis-pitch {
+    position: relative;
+    width: min(100%, 480px);
+    aspect-ratio: 0.88;
+    margin: 0 auto 12px;
+    overflow: hidden;
+    border: 1px solid #3f8f79;
+    border-radius: 14px;
+    background: repeating-linear-gradient(to bottom, #1c5748 0 12.5%, #1a5144 12.5% 25%);
+}
+.analysis-pitch-lines {
+    position: absolute;
+    inset: 3.5% 5%;
+    border: 1px solid #b7ead68c;
+    background: linear-gradient(to bottom, transparent calc(50% - .5px), #b7ead68c 50%, transparent calc(50% + .5px));
+}
+.analysis-pitch-lines::before, .analysis-pitch-lines::after {
+    content: "";
+    position: absolute;
+    left: 24%;
+    width: 52%;
+    height: 13%;
+    border: 1px solid #b7ead68c;
+}
+.analysis-pitch-lines::before { top: 0; border-top: 0; border-radius: 0 0 6px 6px; }
+.analysis-pitch-lines::after { bottom: 0; border-bottom: 0; border-radius: 6px 6px 0 0; }
+.analysis-pitch::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 18%;
+    aspect-ratio: 1;
+    border: 1px solid #b7ead68c;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+.analysis-pitch-player {
+    position: absolute;
+    z-index: 1;
+    left: var(--player-x);
+    top: var(--player-y);
+    width: 18%;
+    text-align: center;
+    transform: translate(-50%, -13px);
+}
+.analysis-pitch-number {
+    display: grid;
+    place-items: center;
+    width: clamp(23px, 5vw, 32px);
+    aspect-ratio: 1;
+    margin: 0 auto 2px;
+    border: 1px solid #fff9;
+    border-radius: 50%;
+    background: #145cae;
+    color: #fff;
+    box-shadow: 0 2px 4px #0005;
+    font-size: .77rem;
+    font-weight: 800;
+}
+.analysis-pitch-player[data-side="away"] .analysis-pitch-number { background: #ab2d42; }
+.analysis-pitch-player small {
+    display: block;
+    overflow: hidden;
+    color: #fff;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 3px #000;
+    white-space: nowrap;
+    font-size: clamp(.57rem, 2vw, .76rem);
+    font-weight: 650;
+    line-height: 1.15;
+}
+
+.analysis-details { margin: 12px 0 16px; padding: 12px; border: 1px solid #334354; border-radius: 10px; background: var(--panel); }
+.analysis-details summary { font-weight: 650; cursor: pointer; }
+.analysis-squads, .analysis-context-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.analysis-squad { min-width: 0; }
+.analysis-count { margin-bottom: 6px; color: #bcdccc; font-size: .85rem; }
+.analysis-squad-scroll { max-height: 27rem; overflow: auto; }
+.analysis-roster, .analysis-comparison { width: 100%; border-collapse: collapse; text-align: left; }
+.analysis-roster th, .analysis-roster td, .analysis-comparison th, .analysis-comparison td { padding: 6px; border-bottom: 1px solid #324150; }
+.analysis-roster :is(th, td):nth-child(n+3), .analysis-comparison :is(th, td):nth-child(n+2) { text-align: center; }
+.analysis-roster th, .analysis-comparison th { font-weight: 650; }
+.analysis-roster thead { position: sticky; top: 0; background: #21303e; font-size: .8rem; }
+.analysis-roster tr:has(input[data-choice="xi"]:checked) { background: #21453c; }
+.analysis-roster input { width: 16px; height: 16px; accent-color: var(--primary); }
+.analysis-roster small { display: block; color: #b1c1d0; font-size: .7rem; }
+.analysis-context-fields label { font-size: .86rem; }
+.analysis-context-fields input { margin-top: 4px; }
+.analysis-run { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0 16px; }
+.analysis-comparison { background: var(--panel); font-variant-numeric: tabular-nums; }
+.analysis-comparison small { display: block; color: #b1c1d0; font-weight: 400; white-space: nowrap; }
+.analysis-comparison .analysis-increase { color: #7de3b0; }
+.analysis-comparison .analysis-decrease { color: #ff9ba4; }
+
+@media (max-width: 560px) {
+    .analysis-dialog { width: calc(100% - 14px); max-height: calc(100dvh - 14px); border-radius: 14px; }
+    .analysis-heading, .analysis-section, .analysis-status { padding: 14px 12px; }
+    .analysis-fixture { padding: 16px 10px; }
+    .analysis-tabs button, .analysis-stat, .analysis-comparison { font-size: .8rem; }
+    .analysis-stat { gap: 4px 6px; padding: 8px; }
+    .analysis-pitch { aspect-ratio: 0.69; }
+    .analysis-squads { grid-template-columns: 1fr; }
+    .analysis-comparison th, .analysis-comparison td { padding: 5px 3px; }
+}

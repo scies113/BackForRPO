@@ -1,0 +1,16 @@
+BEGIN
+DROP INDEX
+DROP INDEX
+ after_down 
+------------
+          0
+(1 row)
+
+CREATE INDEX
+CREATE INDEX
+ after_up 
+----------
+        2
+(1 row)
+
+ROLLBACK

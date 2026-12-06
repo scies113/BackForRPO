@@ -6,6 +6,7 @@
     <title>Прогнозы ИИ — FootballStatistics</title>
     <meta name="description" content="AI-прогнозы исходов футбольных матчей — точные вероятности на основе ансамблевых моделей машинного обучения.">
     <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="stylesheet" href="/static/css/prediction-analysis.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="icon" href="/static/foto/favicon.svg" type="image/svg+xml">
@@ -38,6 +39,82 @@
         </div>
     </main>
 
+    <dialog id="analysis-dialog" class="analysis-dialog" aria-labelledby="analysis-title">
+        <div class="analysis-heading">
+            <div>
+                <p class="analysis-league">Английская Премьер-лига <time id="analysis-match-date"></time></p>
+                <h2 id="analysis-title">Анализ матча</h2>
+            </div>
+            <button type="button" class="btn btn-ghost btn-icon" data-analysis-close aria-label="Закрыть анализ">×</button>
+        </div>
+        <p id="analysis-load-status" class="analysis-status" role="status"></p>
+        <div id="analysis-body" hidden>
+            <div class="analysis-fixture" id="analysis-fixture"></div>
+            <div class="analysis-tabs" role="tablist" aria-label="Разделы анализа матча">
+                <button type="button" role="tab" id="analysis-tab-stats" aria-controls="analysis-stats" aria-selected="true">Статистика</button>
+                <button type="button" role="tab" id="analysis-tab-lineups" aria-controls="analysis-lineups" aria-selected="false" tabindex="-1">Составы</button>
+                <button type="button" role="tab" id="analysis-tab-models" aria-controls="analysis-models" aria-selected="false" tabindex="-1">Прогнозы моделей</button>
+            </div>
+            <form id="analysis-form">
+              <fieldset id="analysis-controls" class="analysis-controls">
+                <section class="analysis-section" id="analysis-stats" role="tabpanel" aria-labelledby="analysis-tab-stats" tabindex="0">
+                    <h3>Показатели модели</h3>
+                    <p id="analysis-snapshot" class="analysis-note"></p>
+                    <div id="analysis-stat-list" class="analysis-stat-list"></div>
+                </section>
+                <section class="analysis-section" id="analysis-lineups" role="tabpanel" aria-labelledby="analysis-tab-lineups" tabindex="0" hidden>
+                    <div class="analysis-pitch-labels" id="analysis-pitch-labels"></div>
+                    <div class="analysis-pitch" role="group" aria-label="Расположение стартовых составов на поле">
+                        <span class="analysis-pitch-lines" aria-hidden="true"></span>
+                        <div id="analysis-pitch-players"></div>
+                    </div>
+                    <p class="analysis-note">Расстановка по схеме из датасета. Номера взяты из последних заявок игроков за клуб в сезоне. <a href="https://github.com/nlbair/openplay" target="_blank" rel="noopener">OpenPlay</a></p>
+                    <details class="analysis-details" id="analysis-edit-lineups">
+                        <summary>Редактировать составы и травмы</summary>
+                        <div class="analysis-squads" id="analysis-squads"></div>
+                    </details>
+                    <button type="button" class="btn btn-secondary" data-analysis-go="analysis-tab-models">К прогнозам моделей</button>
+                </section>
+                <section class="analysis-section" id="analysis-models" role="tabpanel" aria-labelledby="analysis-tab-models" tabindex="0" hidden>
+                    <h3>Сравнение прогнозов</h3>
+                    <p class="analysis-note">V3-B учитывает команды. V3-C использует выбранные составы и условия матча.</p>
+                    <details class="analysis-details" id="analysis-conditions">
+                        <summary>Погода и дисквалификации</summary>
+                        <p class="analysis-note">Пустые поля используют значения модели.</p>
+                        <div class="analysis-context-fields">
+                            <label class="form-group">Температура, °C<input type="number" name="weather_temp_c" min="-50" max="60" step="any"></label>
+                            <label class="form-group">Осадки, мм<input type="number" name="weather_precip_mm" min="0" max="200" step="any"></label>
+                            <label class="form-group">Ветер, км/ч<input type="number" name="weather_wind_kmh" min="0" max="250" step="any"></label>
+                            <label class="form-group">Влажность, %<input type="number" name="weather_humidity_pct" min="0" max="100" step="any"></label>
+                            <label class="form-group">Дисквалификации хозяев<input type="number" name="home_red_suspensions" min="0" max="11" step="1"></label>
+                            <label class="form-group">Дисквалификации гостей<input type="number" name="away_red_suspensions" min="0" max="11" step="1"></label>
+                        </div>
+                    </details>
+                    <div class="analysis-run">
+                        <button type="submit" class="btn btn-primary" id="analysis-run">Сравнить модели</button>
+                        <p id="analysis-result-status" role="status"></p>
+                    </div>
+                    <div id="analysis-comparison" aria-live="polite"></div>
+                </section>
+              </fieldset>
+            </form>
+        </div>
+    </dialog>
+
+    <template id="analysis-squad-template">
+        <div class="analysis-squad">
+            <h4></h4>
+            <p class="analysis-note" data-squad-date></p>
+            <p class="analysis-count" aria-live="polite"></p>
+            <div class="analysis-squad-scroll">
+                <table class="analysis-roster">
+                    <thead><tr><th scope="col">№</th><th scope="col">Игрок</th><th scope="col">Старт</th><th scope="col">Травма</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </template>
+
     <footer class="footer">
         <div class="container">
             <div class="footer-content">
@@ -59,6 +136,7 @@
     <script src="/static/js/api.js"></script>
     <script src="/static/js/app.js"></script>
     <script src="/static/js/auth.js"></script>
+    <script src="/static/js/prediction-analysis.js"></script>
     <script>
         // Generate team abbreviation (first 3 chars uppercase)
         function teamAbbr(name) {
@@ -82,14 +160,16 @@
             if (!ok) return;
             Auth.updateNav();
             try {
-                const matches = await API.getMatches();
+                // Новый формат ответа: { data, pagination }
+                const res = await API.getMatches({ limit: 100 });
+                const matches = Array.isArray(res) ? res : (res.data || []);
                 if (!matches || matches.length === 0) {
                     document.getElementById('content').innerHTML = '<div class="no-data"><i class="fas fa-futbol"></i><p>Нет матчей для анализа.</p></div>';
                     return;
                 }
                 renderMatches(matches);
             } catch (err) {
-                document.getElementById('content').innerHTML = `<div class="no-data"><i class="fas fa-exclamation-triangle"></i><p>${err.message}</p></div>`;
+                document.getElementById('content').innerHTML = `<div class="no-data"><i class="fas fa-exclamation-triangle"></i><p>${escapeHtml(err.message)}</p></div>`;
             }
         }
 
@@ -97,13 +177,9 @@
             const canGen = Auth.canPredict();
             let html = '';
             matches.forEach(m => {
-                const id = m.ID || m.id;
+                const id = m.id;
                 const p = m.prediction;
-                const homeAbbr = teamAbbr(m.home_team);
-                const awayAbbr = teamAbbr(m.away_team);
-                const homeColor = teamColor(m.home_team);
-                const awayColor = teamColor(m.away_team);
-                const dateStr = formatDateShort(m.match_date || m.date);
+                const dateStr = formatDateShort(m.match_date);
 
                 html += `<div class="predict-card" id="match-${id}">
                     <div class="predict-card-header">
@@ -116,9 +192,9 @@
                     <div class="predict-teams-container">
                         <div class="predict-team">
                             <div class="predict-team-logo">
-                                <img src="/static/foto/logos/${m.home_team}.svg" alt="${m.home_team}" width="60" height="60" style="object-fit: contain;">
+                                ${teamLogo(m.home_team, 60)}
                             </div>
-                            <span class="predict-team-name">${m.home_team}</span>
+                            <span class="predict-team-name">${escapeHtml(m.home_team)}</span>
                             <span class="predict-team-label">Хозяева</span>
                         </div>
                         <div class="predict-vs-section">
@@ -126,19 +202,20 @@
                         </div>
                         <div class="predict-team">
                             <div class="predict-team-logo">
-                                <img src="/static/foto/logos/${m.away_team}.svg" alt="${m.away_team}" width="60" height="60" style="object-fit: contain;">
+                                ${teamLogo(m.away_team, 60)}
                             </div>
-                            <span class="predict-team-name">${m.away_team}</span>
+                            <span class="predict-team-name">${escapeHtml(m.away_team)}</span>
                             <span class="predict-team-label">Гости</span>
                         </div>
                     </div>
                     <div id="result-${id}">${p ? renderProbs(p) : ''}</div>
                     ${!p && canGen ? `<button class="predict-action-btn" id="btn-${id}" onclick="predict(${id})"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6v6l4 2"/></svg> Получить прогноз</button>` : ''}
                     ${!p && !canGen ? '<div class="predict-pending"><i class="fas fa-clock"></i> Прогноз ожидается</div>' : ''}
+                    ${canGen ? `<button type="button" class="btn btn-outline analysis-open" data-analysis-match="${id}" data-analysis-date="${escapeAttr(m.match_date)}">Анализ матча <span aria-hidden="true">↗</span></button>` : ''}
                 </div>`;
             });
             document.getElementById('content').innerHTML = html;
-            matches.forEach(m => { if (m.prediction) animateProbs(m.ID || m.id, m.prediction); });
+            matches.forEach(m => { if (m.prediction) animateProbs(m.id, m.prediction); });
         }
 
         function renderProbs(p) {

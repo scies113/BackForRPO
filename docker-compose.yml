@@ -12,6 +12,14 @@ services:
       - "${DB_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    # Приложение больше не стартует «на удачу»: оно ждёт готовности БД,
+    # иначе первый запуск падал с connection refused и спасался только restart.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-football_stats}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
 
   # ML-модель (Python FastAPI + XGBoost)
   ml:
@@ -20,6 +28,10 @@ services:
       dockerfile: Dockerfile
     container_name: football-ml
     restart: always
+    environment:
+      ML_API_KEY: ${ML_API_KEY:-dev-ml-api-key-local}
+      ML_RATE_LIMIT_REQUESTS: ${ML_RATE_LIMIT_REQUESTS:-30}
+      ML_RATE_LIMIT_WINDOW_SEC: ${ML_RATE_LIMIT_WINDOW_SEC:-60}
     ports:
       - "8000:8000"
     healthcheck:
@@ -39,23 +51,45 @@ services:
     ports:
       - "${PORT:-8080}:8080"
     environment:
+      # development включает AutoMigrate (удобно для демонстрации).
+      # В production схема меняется только через cmd/migrate.
+      APP_ENV: ${APP_ENV:-development}
       DB_HOST: db
       DB_PORT: 5432
       DB_USER: ${DB_USER:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-1234567890}
       DB_NAME: ${DB_NAME:-football_stats}
       DB_SSLMODE: disable
+      # Для демонстрации разрешаем автосоздание таблиц. В реальном проде:
+      # DB_AUTO_MIGRATE=false и `go run ./cmd/migrate -direction=up`.
+      DB_AUTO_MIGRATE: ${DB_AUTO_MIGRATE:-true}
       PORT: 8080
-      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
-      JWT_EXPIRE: ${JWT_EXPIRE:-24}
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-random-64-char-hex-value}
+      JWT_TTL: ${JWT_TTL:-24h}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@demo.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-20}
+      RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-40}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       ML_PREDICT_URL: http://ml:8000/predict
+      ML_API_KEY: ${ML_API_KEY:-dev-ml-api-key-local}
+      ML_TIMEOUT: 8s
+      ML_RETRIES: 2
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    # 15 секунд на graceful shutdown: сервер дообрабатывает активные запросы.
+    stop_grace_period: 15s
     depends_on:
       db:
-        condition: service_started
+        condition: service_healthy
       ml:
         condition: service_healthy
 

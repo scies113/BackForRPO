@@ -65,11 +65,11 @@ const Auth = {
         return ['admin', 'operator'].includes(this.user.role);
     },
 
-    // Генерация прогнозов: admin, operator, analyst
+    // Генерация прогнозов: admin, analyst
     // user может только ПРОСМАТРИВАТЬ уже созданные прогнозы
     canPredict() {
         if (!this.user) return false;
-        return ['admin', 'operator', 'analyst'].includes(this.user.role);
+        return ['admin', 'analyst'].includes(this.user.role);
     },
 
     // ─── Обновление навигации (Header) ───
@@ -89,7 +89,8 @@ const Auth = {
                 '<a href="/dashboard" class="nav-user-link">' +
                     '<span class="nav-user">' +
                         '<span class="nav-role">' + roleIcon + '</span>' +
-                        '<span class="nav-username">' + this.user.username + '</span>' +
+                        // имя пользователя приходит с сервера: экранируем, иначе это stored XSS
+                        '<span class="nav-username">' + escapeHtml(this.user.username) + '</span>' +
                     '</span>' +
                 '</a>' +
                 '<button class="btn btn-outline btn-sm" onclick="Auth.logout()">Выйти</button>';

@@ -1,6 +1,7 @@
 // @title Football Stats API
-// @version 2.0
-// @description REST API для веб-приложения "Футбол - статистика матчей"
+// @version 3.0
+// @description REST API сервиса статистики и прогнозирования футбольных матчей.
+// @description Аутентификация: JWT в заголовке Authorization либо в HttpOnly cookie token.
 // @host localhost:8080
 // @BasePath /
 // @securityDefinitions.apikey BearerAuth
@@ -9,130 +10,143 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"BackendFootball/internal/config"
 	"BackendFootball/internal/database"
-	"BackendFootball/internal/handler"
 	"BackendFootball/internal/logger"
-	"BackendFootball/internal/middleware"
+	"BackendFootball/internal/ml"
+	"BackendFootball/internal/repository"
+	"BackendFootball/internal/router"
+	"BackendFootball/internal/service"
+	"BackendFootball/internal/token"
 
 	_ "BackendFootball/docs"
 
-	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
-	swaggerFiles "github.com/swaggo/files"
-	ginSwagger "github.com/swaggo/gin-swagger"
-
-	"os"
-	"path/filepath"
-
-	"go.uber.org/zap"
 )
 
 func main() {
-	// Загрузка .env из корня проекта
+	if err := run(); err != nil {
+		slog.Error("сервер остановлен с ошибкой", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	// .env читается только если файл существует; в контейнере переменные
+	// приходят из окружения, и отсутствие .env не является ошибкой.
 	if dir, err := os.Getwd(); err == nil {
-		godotenv.Load(filepath.Join(dir, ".env"))
+		_ = godotenv.Load(filepath.Join(dir, ".env"))
 	}
 
-	// Инициализация логгера
-	logger.Init()
-	defer logger.Sync()
-
-	logger.Info("Запуск сервера Football Stats API")
-
-	// Подключение к БД
-	if err := database.Connect(); err != nil {
-		logger.Fatal("Ошибка подключения к базе данных", zap.Error(err))
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("конфигурация: %w", err)
 	}
-	logger.Info("Подключение к БД установлено")
 
-	// Инициализация роутера
-	r := gin.Default()
+	logger.Init(cfg.Log.Level, cfg.Env)
+	slog.Info("запуск сервиса",
+		"env", cfg.Env,
+		"port", cfg.HTTP.Port,
+		"rate_limit", cfg.Rate.Enabled,
+	)
 
-	// Настройка CORS (для работы с куки и React-фронтендом)
-	r.Use(func(c *gin.Context) {
-		// Разрешаем запросы с фронтенда (localhost:3000 для React)
-		c.Header("Access-Control-Allow-Origin", "http://localhost:3000")
-		// Разрешаем отправку куки
-		c.Header("Access-Control-Allow-Credentials", "true")
-		// Разрешённые методы
-		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		// Разрешённые заголовки
-		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization")
-		// Открываем заголовок Set-Cookie для браузера
-		c.Header("Access-Control-Expose-Headers", "Set-Cookie")
-		// Обработка preflight запросов
-		if c.Request.Method == "OPTIONS" {
-			c.AbortWithStatus(204)
-			return
+	db, err := database.Connect(cfg)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := database.Close(db); err != nil {
+			slog.Error("закрытие пула БД", "error", err)
 		}
+	}()
+
+	if err := database.SeedAdmin(db, cfg); err != nil {
+		return err
+	}
+
+	// Сборка зависимостей (composition root).
+	matchesRepo := repository.NewMatchRepository(db)
+	usersRepo := repository.NewUserRepository(db)
+	predictionsRepo := repository.NewPredictionRepository(db)
+	auditRepo := repository.NewAuditRepository(db)
+	sessionsRepo := repository.NewSessionRepository(db)
+	txManager := repository.NewTxManager(db)
+
+	auditService := service.NewAuditService(auditRepo)
+	issuer := token.NewIssuer(cfg.JWT)
+	authService := service.NewAuthService(usersRepo, sessionsRepo, auditService, txManager, issuer)
+	matchService := service.NewMatchService(matchesRepo, auditService, txManager)
+	mlClient := ml.NewHTTPClient(cfg.ML)
+	predictService := service.NewPredictService(matchesRepo, predictionsRepo, auditService, txManager, mlClient)
+
+	engine := router.New(router.Deps{
+		Config:        cfg,
+		Auth:          authService,
+		Matches:       matchService,
+		Predict:       predictService,
+		Analysis:      service.NewPredictionAnalysis(matchesRepo, mlClient),
+		Audit:         auditService,
+		Authenticator: authService,
+		Denier:        auditService,
+		Ready: func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			sqlDB, err := db.DB()
+			if err != nil {
+				return err
+			}
+			return sqlDB.PingContext(ctx)
+		},
 	})
 
-	// Инициализация хендлеров
-	matchHandler := handler.NewMatchHandler()
-	authHandler := handler.NewAuthHandler()
-	predictHandler := handler.NewPredictHandler()
-	auditHandler := handler.NewAuditHandler()
+	srv := &http.Server{
+		Addr:              ":" + cfg.HTTP.Port,
+		Handler:           engine,
+		ReadHeaderTimeout: cfg.HTTP.ReadHeaderTimeout,
+		ReadTimeout:       cfg.HTTP.ReadTimeout,
+		WriteTimeout:      cfg.HTTP.WriteTimeout,
+		IdleTimeout:       cfg.HTTP.IdleTimeout,
+	}
 
-	// Маршруты (API)
-	api := r.Group("/api")
-	{
-		// Публичные route (аутентификация)
-		api.POST("/register", authHandler.Register)
-		api.POST("/login", authHandler.Login)
-		api.POST("/logout", authHandler.Logout)
-
-		// Защищенные route
-		secure := api.Group("")
-		secure.Use(middleware.AuthMiddleware())
-		{
-			// Профиль текущего пользователя
-			secure.GET("/me", authHandler.GetMe)
-
-			// Матчи: чтение (все авторизованные)
-			secure.GET("/matches", matchHandler.GetAllMatches)
-			secure.GET("/matches/:id", matchHandler.GetMatchByID)
-
-			// Матчи: запись (admin, operator, analyst) — RoleMiddleware ПЕРЕД хендлером
-			secure.POST("/matches", middleware.RoleMiddleware("admin", "operator", "analyst"), matchHandler.CreateMatch)
-			secure.PUT("/matches/:id", middleware.RoleMiddleware("admin", "operator", "analyst"), matchHandler.UpdateMatch)
-			secure.DELETE("/matches/:id", middleware.RoleMiddleware("admin", "operator", "analyst"), matchHandler.DeleteMatch)
-
-			// Прогнозы ИИ (analyst, admin)
-			secure.POST("/predict/:id", middleware.RoleMiddleware("admin", "analyst"), predictHandler.GetPrediction)
-
-			// Админские route
-			admin := secure.Group("")
-			admin.Use(middleware.RoleMiddleware("admin"))
-			{
-				admin.POST("/admin/register", authHandler.RegisterAdmin)
-				admin.GET("/audit", auditHandler.GetAuditLogs)
-			}
+	serverErr := make(chan error, 1)
+	go func() {
+		slog.Info("HTTP-сервер слушает", "addr", srv.Addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- err
+			return
 		}
+		serverErr <- nil
+	}()
+
+	// Graceful shutdown: по SIGTERM/SIGINT сервер перестаёт принимать новые
+	// соединения и ждёт завершения активных запросов, после чего закрывает БД.
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+
+	select {
+	case err := <-serverErr:
+		return err
+	case sig := <-stop:
+		slog.Info("получен сигнал завершения", "signal", sig.String())
 	}
 
-	// Swagger UI (protected: only for admin)
-	swaggerGroup := r.Group("/swagger")
-	swaggerGroup.Use(middleware.AuthMiddleware(), middleware.RoleMiddleware("admin"))
-	{
-		swaggerGroup.GET("/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
-	}
+	ctx, cancel := context.WithTimeout(context.Background(), cfg.HTTP.ShutdownTimeout)
+	defer cancel()
 
-	// Фронтенд: раздаём статические файлы из папки frontend/
-	r.Static("/static", "./frontend")
-	r.StaticFile("/", "./frontend/index.html")
-	r.StaticFile("/login", "./frontend/login.html")
-	r.StaticFile("/dashboard", "./frontend/dashboard.html")
-	r.StaticFile("/matches", "./frontend/matches.html")
-	r.StaticFile("/predict", "./frontend/predict.html")
-	r.StaticFile("/audit", "./frontend/audit.html")
-
-	// Запуск сервера
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
+	if err := srv.Shutdown(ctx); err != nil {
+		return fmt.Errorf("graceful shutdown: %w", err)
 	}
-	logger.Info("Сервер запущен", zap.String("port", port))
-	logger.Info("Фронтенд доступен", zap.String("url", "http://localhost:"+port))
-	logger.Info("Swagger UI", zap.String("url", "http://localhost:"+port+"/swagger/index.html"))
-	r.Run(":" + port)
+	slog.Info("сервер остановлен корректно")
+	return nil
 }

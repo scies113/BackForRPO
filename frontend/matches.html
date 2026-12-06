@@ -38,6 +38,7 @@
                     </button>
                 </div>
             </div>
+            <p id="matchesSummary" style="color:var(--text2);margin-bottom:12px"></p>
             <div class="table-card">
                 <div id="tableBody"><div class="loader"></div></div>
             </div>
@@ -95,17 +96,25 @@
     <script src="/static/js/auth.js"></script>
     <script>
         let matches = [];
+        let popoverTargetInput = null;
+
         async function loadMatches() {
             const ok = await Auth.requireAuth();
             if (!ok) return;
             if (Auth.canEdit()) document.getElementById('addBtn').style.display = '';
             try {
-                matches = await API.getMatches();
+                // Новый формат ответа: { data, pagination }. Лимит 100 — максимум страницы.
+                const res = await API.getMatches({ limit: 100 });
+                matches = Array.isArray(res) ? res : (res.data || []);
+                document.getElementById('matchesSummary').textContent =
+                    res && res.pagination ? `Всего матчей: ${res.pagination.total}` : '';
                 renderTable();
             } catch (err) {
-                document.getElementById('tableBody').innerHTML = `<div class="no-data"><i class="fas fa-exclamation-triangle"></i><p>${err.message}</p></div>`;
+                document.getElementById('tableBody').innerHTML =
+                    `<div class="no-data"><i class="fas fa-exclamation-triangle"></i><p>${escapeHtml(err.message)}</p></div>`;
             }
         }
+
         function renderTable() {
             const can = Auth.canEdit();
             if (!matches || matches.length === 0) {
@@ -114,54 +123,155 @@
             }
             let html = `<table class="data-table"><thead><tr><th>ID</th><th>Дома</th><th>Гости</th><th>Дата</th><th>Статус</th>${can ? '<th>Действия</th>' : ''}</tr></thead><tbody>`;
             matches.forEach(m => {
-                const isFinished = new Date(m.match_date || m.date) < new Date();
-                const status = isFinished ? '<span class="status-badge finished">Завершён</span>' : '<span class="status-badge scheduled">Запланирован</span>';
-                html += `<tr><td>${m.ID||m.id}</td><td><img src="/static/foto/logos/${m.home_team}.svg" width="20" height="20" style="vertical-align: middle; margin-right: 8px; object-fit: contain;"><strong>${m.home_team}</strong></td><td><img src="/static/foto/logos/${m.away_team}.svg" width="20" height="20" style="vertical-align: middle; margin-right: 8px; object-fit: contain;"><strong>${m.away_team}</strong></td><td>${formatDateShort(m.match_date||m.date)}</td><td>${status}</td>${can ? `<td class="actions-cell"><button class="btn btn-ghost btn-sm btn-icon" title="Редактировать" onclick='editMatch(${JSON.stringify(m).replace(/'/g,"&#39;")})'><i class="fas fa-pen"></i></button><button class="btn btn-danger btn-sm btn-icon" title="Удалить" onclick="deleteMatch(${m.ID||m.id})"><i class="fas fa-trash"></i></button></td>` : ''}</tr>`;
+                const id = m.id;
+                const isFinished = new Date(m.match_date) < new Date();
+                const status = isFinished
+                    ? '<span class="status-badge finished">Завершён</span>'
+                    : '<span class="status-badge scheduled">Запланирован</span>';
+                const actions = can
+                    ? `<td class="actions-cell">
+                           <button class="btn btn-ghost btn-sm btn-icon" title="Редактировать" data-action="edit" data-id="${id}"><i class="fas fa-pen"></i></button>
+                           <button class="btn btn-danger btn-sm btn-icon" title="Удалить" data-action="delete" data-id="${id}"><i class="fas fa-trash"></i></button>
+                       </td>`
+                    : '';
+                html += `<tr>
+                    <td>${escapeHtml(id)}</td>
+                    <td>${teamLogo(m.home_team)}<strong>${escapeHtml(m.home_team)}</strong></td>
+                    <td>${teamLogo(m.away_team)}<strong>${escapeHtml(m.away_team)}</strong></td>
+                    <td>${formatDateShort(m.match_date)}</td>
+                    <td>${status}</td>
+                    ${actions}
+                </tr>`;
             });
             html += '</tbody></table>';
             document.getElementById('tableBody').innerHTML = html;
         }
-        function openModal(title='Новый матч'){document.getElementById('modalTitle').textContent=title;document.getElementById('modal').classList.add('active')}
-        function closeModal(){document.getElementById('modal').classList.remove('active');document.getElementById('matchForm').reset();document.getElementById('editId').value=''}
-        function editMatch(m){document.getElementById('homeTeam').value=m.home_team;document.getElementById('awayTeam').value=m.away_team;document.getElementById('editId').value=m.ID||m.id;if(m.match_date||m.date){const d=new Date(m.match_date||m.date);document.getElementById('matchDate').value=d.toISOString().slice(0,16)}openModal('Редактировать матч')}
-        async function handleSubmit(e){e.preventDefault();const btn=document.getElementById('submitBtn');btn.disabled=true;const data={home_team:document.getElementById('homeTeam').value,away_team:document.getElementById('awayTeam').value,match_date:new Date(document.getElementById('matchDate').value).toISOString()};const editId=document.getElementById('editId').value;try{if(editId){await API.updateMatch(editId,data);showToast('Матч обновлён','success')}else{await API.createMatch(data);showToast('Матч создан','success')}closeModal();loadMatches()}catch(err){showToast(err.message,'error')}btn.disabled=false}
-        async function deleteMatch(id){if(!confirm('Удалить матч #'+id+'?'))return;try{await API.deleteMatch(id);showToast('Матч удалён','success');loadMatches()}catch(err){showToast(err.message,'error')}}
-        
-        // --- Tooltip Logic ---
+
+        // Делегирование вместо inline-обработчиков: данные с сервера больше
+        // не подставляются в JavaScript-код и не могут его сломать.
+        document.getElementById('tableBody').addEventListener('click', (event) => {
+            const button = event.target.closest('button[data-action]');
+            if (!button) return;
+            const id = Number(button.dataset.id);
+            if (button.dataset.action === 'edit') editMatch(id);
+            if (button.dataset.action === 'delete') deleteMatch(id);
+        });
+
+        function openModal(title = 'Новый матч') {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modal').classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.remove('active');
+            document.getElementById('matchForm').reset();
+            document.getElementById('editId').value = '';
+        }
+
+        function editMatch(id) {
+            const m = matches.find(item => item.id === id);
+            if (!m) return;
+            document.getElementById('homeTeam').value = m.home_team;
+            document.getElementById('awayTeam').value = m.away_team;
+            document.getElementById('editId').value = m.id;
+            if (m.match_date) {
+                const d = new Date(m.match_date);
+                const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+                document.getElementById('matchDate').value = local.toISOString().slice(0, 16);
+            }
+            openModal('Редактировать матч');
+        }
+
+        async function handleSubmit(e) {
+            e.preventDefault();
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            const data = {
+                home_team: document.getElementById('homeTeam').value,
+                away_team: document.getElementById('awayTeam').value,
+                match_date: new Date(document.getElementById('matchDate').value).toISOString(),
+            };
+            const editId = document.getElementById('editId').value;
+            try {
+                if (editId) {
+                    await API.updateMatch(editId, data);
+                    showToast('Матч обновлён', 'success');
+                } else {
+                    await API.createMatch(data);
+                    showToast('Матч создан', 'success');
+                }
+                closeModal();
+                loadMatches();
+            } catch (err) {
+                showToast(err.message, 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function deleteMatch(id) {
+            if (!confirm('Удалить матч #' + id + '?')) return;
+            try {
+                await API.deleteMatch(id);
+                showToast('Матч удалён', 'success');
+                loadMatches();
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
+        // Команды, поддерживаемые артефактами ML v3.
         const teamMappings = [
-            { ml: "Arsenal", full: "Арсенал" }, { ml: "Aston Villa", full: "Астон Вилла" }, { ml: "Birmingham", full: "Бирмингем" },
-            { ml: "Blackburn", full: "Блэкберн" }, { ml: "Bolton", full: "Болтон" }, { ml: "Bournemouth", full: "Борнмут" },
-            { ml: "Bradford", full: "Брэдфорд" }, { ml: "Brentford", full: "Брентфорд" }, { ml: "Brighton", full: "Брайтон" },
-            { ml: "Burnley", full: "Бернли" }, { ml: "Cardiff", full: "Кардифф" }, { ml: "Charlton", full: "Чарльтон" },
-            { ml: "Chelsea", full: "Челси" }, { ml: "Coventry", full: "Ковентри" }, { ml: "Crystal Palace", full: "Кристал Пэлас" },
-            { ml: "Derby", full: "Дерби" }, { ml: "Everton", full: "Эвертон" }, { ml: "Fulham", full: "Фулхэм" },
+            { ml: "Arsenal", full: "Арсенал" }, { ml: "Aston Villa", full: "Астон Вилла" }, { ml: "Bournemouth", full: "Борнмут" },
+            { ml: "Brentford", full: "Брентфорд" }, { ml: "Brighton", full: "Брайтон" }, { ml: "Burnley", full: "Бернли" },
+            { ml: "Cardiff", full: "Кардифф" }, { ml: "Chelsea", full: "Челси" }, { ml: "Crystal Palace", full: "Кристал Пэлас" },
+            { ml: "Everton", full: "Эвертон" }, { ml: "Fulham", full: "Фулхэм" }, { ml: "Huddersfield", full: "Хаддерсфилд" },
             { ml: "Hull", full: "Халл Сити" }, { ml: "Ipswich", full: "Ипсвич" }, { ml: "Leeds", full: "Лидс Юнайтед" },
-            { ml: "Leicester", full: "Лестер Сити" }, { ml: "Liverpool", full: "Ливерпуль" }, { ml: "Man City", full: "Манчестер Сити" },
-            { ml: "Man United", full: "Манчестер Юнайтед" }, { ml: "Middlesbrough", full: "Мидлсбро" }, { ml: "Newcastle", full: "Ньюкасл" },
-            { ml: "Nott'm Forest", full: "Ноттингем Форест" }, { ml: "Norwich", full: "Норвич" }, { ml: "QPR", full: "Куинз Парк Рейнджерс" },
-            { ml: "Reading", full: "Рединг" }, { ml: "Sheffield United", full: "Шеффилд Юнайтед" }, { ml: "Southampton", full: "Саутгемптон" },
+            { ml: "Leicester", full: "Лестер Сити" }, { ml: "Liverpool", full: "Ливерпуль" }, { ml: "Luton", full: "Лутон Таун" },
+            { ml: "Man City", full: "Манчестер Сити" }, { ml: "Man United", full: "Манчестер Юнайтед" }, { ml: "Middlesbrough", full: "Мидлсбро" },
+            { ml: "Newcastle", full: "Ньюкасл" }, { ml: "Norwich", full: "Норвич" }, { ml: "Nott'm Forest", full: "Ноттингем Форест" },
+            { ml: "QPR", full: "Куинз Парк Рейнджерс" }, { ml: "Sheffield United", full: "Шеффилд Юнайтед" }, { ml: "Southampton", full: "Саутгемптон" },
             { ml: "Stoke", full: "Сток Сити" }, { ml: "Sunderland", full: "Сандерленд" }, { ml: "Swansea", full: "Суонси" },
             { ml: "Tottenham", full: "Тоттенхэм" }, { ml: "Watford", full: "Уотфорд" }, { ml: "West Brom", full: "Вест Бромвич" },
-            { ml: "West Ham", full: "Вест Хэм" }, { ml: "Wigan", full: "Уиган" }, { ml: "Wolves", full: "Вулверхэмптон" }
+            { ml: "West Ham", full: "Вест Хэм" }, { ml: "Wolves", full: "Вулверхэмптон" }
         ];
 
-        let popoverTargetInput = null;
         function toggleTeamTooltip(event, inputId) {
             const popover = document.getElementById('teamPopover');
             if (popover.classList.contains('active') && popoverTargetInput === inputId) { closeTeamTooltip(); return; }
             popoverTargetInput = inputId;
+
             const icon = event.currentTarget;
             const rect = icon.getBoundingClientRect();
-            document.getElementById('teamPopoverList').innerHTML = teamMappings.map(t => `<div class="tooltip-team-row" style="cursor:pointer" onclick="selectTeam('${t.ml.replace(/'/g, "\\'")}', '${inputId}')"><span class="tooltip-ml-name">${t.ml}</span><span class="tooltip-full-name">${t.full}</span></div>`).join('');
+
+            // Данные подставляются только как значения атрибутов, без inline-JS.
+            document.getElementById('teamPopoverList').innerHTML = teamMappings.map((t, index) =>
+                `<div class="tooltip-team-row" style="cursor:pointer" data-index="${index}">
+                    <span class="tooltip-ml-name">${escapeHtml(t.ml)}</span>
+                    <span class="tooltip-full-name">${escapeHtml(t.full)}</span>
+                </div>`).join('');
+
             popover.style.left = Math.max(10, rect.left - 20) + 'px';
             popover.style.top = (rect.bottom + 15) + 'px';
             popover.classList.add('active');
             event.stopPropagation();
         }
 
-        function closeTeamTooltip() { document.getElementById('teamPopover').classList.remove('active'); popoverTargetInput = null; }
-        function selectTeam(mlName, inputId) { document.getElementById(inputId).value = mlName; closeTeamTooltip(); }
-        document.addEventListener('click', function(e) {
+        document.getElementById('teamPopoverList').addEventListener('click', (event) => {
+            const row = event.target.closest('.tooltip-team-row');
+            if (!row || !popoverTargetInput) return;
+            const team = teamMappings[Number(row.dataset.index)];
+            if (!team) return;
+            document.getElementById(popoverTargetInput).value = team.ml;
+            closeTeamTooltip();
+        });
+
+        function closeTeamTooltip() {
+            document.getElementById('teamPopover').classList.remove('active');
+            popoverTargetInput = null;
+        }
+
+        document.addEventListener('click', function (e) {
             const popover = document.getElementById('teamPopover');
             if (popover.classList.contains('active') && !popover.contains(e.target) && !e.target.classList.contains('team-info-icon')) closeTeamTooltip();
         });

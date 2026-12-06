@@ -1,67 +1,58 @@
+// Package logger настраивает структурированное логирование на стандартном
+// log/slog: JSON в production, читаемый текст в development.
+//
+// Ранее использовался zap; переход на slog убрал внешнюю зависимость и дал
+// единый API (key/value) во всех слоях, включая HTTP-middleware и БД.
 package logger
 
 import (
-	"go.uber.org/zap"
-	"go.uber.org/zap/zapcore"
+	"log/slog"
 	"os"
+	"strings"
 )
 
-// Log - глобальный логгер приложения
-var Log *zap.Logger
+// Init настраивает глобальный логгер приложения.
+func Init(level, env string) {
+	opts := &slog.HandlerOptions{
+		Level:     parseLevel(level),
+		AddSource: strings.EqualFold(env, "development"),
+	}
 
-// Init - инициализация логгера
-// В режиме development выводит читаемые логи, в production - JSON
-func Init() {
-	env := os.Getenv("APP_ENV")
-
-	var cfg zap.Config
-
-	if env == "production" {
-		// Продакшн: JSON, уровень info
-		cfg = zap.NewProductionConfig()
-		cfg.Level = zap.NewAtomicLevelAt(zapcore.InfoLevel)
+	var handler slog.Handler
+	if strings.EqualFold(env, "production") {
+		handler = slog.NewJSONHandler(os.Stdout, opts)
 	} else {
-		// Разработка: читаемые логи, уровень debug
-		cfg = zap.NewDevelopmentConfig()
-		cfg.Level = zap.NewAtomicLevelAt(zapcore.DebugLevel)
-		cfg.EncoderConfig.EncodeLevel = zapcore.CapitalColorLevelEncoder
+		handler = slog.NewTextHandler(os.Stdout, opts)
 	}
 
-	var err error
-	Log, err = cfg.Build()
-	if err != nil {
-		panic("Ошибка инициализации логгера: " + err.Error())
+	l := slog.New(handler)
+	slog.SetDefault(l)
+}
+
+func parseLevel(raw string) slog.Level {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "debug":
+		return slog.LevelDebug
+	case "warn", "warning":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
 	}
 }
 
-// Info - логирование информационного сообщения
-func Info(msg string, fields ...zap.Field) {
-	Log.Info(msg, fields...)
-}
+// Debug логирует сообщение уровня debug.
+func Debug(msg string, args ...any) { slog.Debug(msg, args...) }
 
-// Error - логирование ошибки
-func Error(msg string, fields ...zap.Field) {
-	Log.Error(msg, fields...)
-}
+// Info логирует сообщение уровня info.
+func Info(msg string, args ...any) { slog.Info(msg, args...) }
 
-// Debug - логирование отладочного сообщения
-func Debug(msg string, fields ...zap.Field) {
-	Log.Debug(msg, fields...)
-}
+// Warn логирует сообщение уровня warn.
+func Warn(msg string, args ...any) { slog.Warn(msg, args...) }
 
-// Warn - логирование предупреждения
-func Warn(msg string, fields ...zap.Field) {
-	Log.Warn(msg, fields...)
-}
+// Error логирует сообщение уровня error.
+func Error(msg string, args ...any) { slog.Error(msg, args...) }
 
-// Fatal - логирование критической ошибки и завершение программы
-func Fatal(msg string, fields ...zap.Field) {
-	Log.Fatal(msg, fields...)
-}
-
-// Sync - сброс буферов логгера (вызывать при завершении)
-func Sync() {
-	if Log != nil {
-		_ = Log.Sync()
-	}
-}
+// With возвращает логгер с постоянными атрибутами.
+func With(args ...any) *slog.Logger { return slog.Default().With(args...) }

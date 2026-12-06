@@ -1,147 +1,299 @@
 package service
 
 import (
-	"BackendFootball/internal/database"
-	"BackendFootball/internal/errors"
-	"BackendFootball/internal/middleware"
-	"BackendFootball/internal/model"
+	"context"
+	stderrors "errors"
 	"strings"
 	"time"
 
-	"gorm.io/gorm"
+	"BackendFootball/internal/apperrors"
+	"BackendFootball/internal/dto"
+	"BackendFootball/internal/model"
+	"BackendFootball/internal/repository"
+	"BackendFootball/internal/token"
 )
 
-type AuthService struct{}
+// DefaultRole — роль, выдаваемая при самостоятельной регистрации.
+const DefaultRole = "user"
 
-func NewAuthService() *AuthService {
-	return &AuthService{}
+// AuthService — регистрация, вход, выход и проверка токенов.
+type AuthService struct {
+	users    repository.UserRepository
+	sessions repository.SessionRepository
+	audit    *AuditService
+	tx       repository.TxManager
+	issuer   *token.Issuer
+	now      func() time.Time
 }
 
-// Register - регистрация пользователя с ролью по умолчанию (user)
-func (s *AuthService) Register(user *model.User, password string) (string, error) {
-	// Хеширование пароля
-	if err := user.SetPassword(password); err != nil {
-		return "", err
+// NewAuthService создаёт сервис аутентификации.
+func NewAuthService(
+	users repository.UserRepository,
+	sessions repository.SessionRepository,
+	audit *AuditService,
+	tx repository.TxManager,
+	issuer *token.Issuer,
+) *AuthService {
+	return &AuthService{
+		users:    users,
+		sessions: sessions,
+		audit:    audit,
+		tx:       tx,
+		issuer:   issuer,
+		now:      time.Now,
 	}
+}
 
-	// Получение роли "user" (роль по умолчанию)
-	var role model.Role
-	result := database.DB.Where("name = ?", "user").First(&role)
-	if result.Error != nil {
-		// Если роль не найдена, используем роль с наименьшим ID
-		database.DB.Order("id ASC").First(&role)
-	}
-
-	user.RoleID = role.ID
-
-	// Сохранение пользователя
-	if err := database.DB.Create(user).Error; err != nil {
-		return "", errors.ErrUserExists
-	}
-
-	// Генерация токена
-	token, err := middleware.GenerateToken(user, role.Name)
+// Register создаёт пользователя с ролью по умолчанию и выдаёт токен.
+func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, actor dto.Actor) (*dto.AuthResponse, error) {
+	role, err := s.users.RoleByName(ctx, DefaultRole)
 	if err != nil {
-		return "", errors.ErrInternalError
+		return nil, apperrors.ErrInternalError.WithDetails("роль по умолчанию не найдена")
 	}
 
-	// Запись в аудит — CREATE
-	s.logAudit(user.ID, user.Username, "CREATE", "User", user.ID)
-
-	return token, nil
-}
-
-// RegisterWithRole - регистрация пользователя с указанной ролью (только для админа)
-func (s *AuthService) RegisterWithRole(user *model.User, password, roleName string) (string, error) {
-	// Хеширование пароля
-	if err := user.SetPassword(password); err != nil {
-		return "", err
+	user := &model.User{
+		Username: strings.TrimSpace(req.Username),
+		Email:    normalizeEmail(req.Email),
+		RoleID:   role.ID,
+	}
+	if err := user.SetPassword(req.Password); err != nil {
+		return nil, apperrors.ErrInternalError.WithDetails("не удалось обработать пароль")
 	}
 
-	// Приводим название роли к нижнему регистру для надежности
-	roleName = strings.ToLower(roleName)
-
-	// Получение роли
-	var role model.Role
-	result := database.DB.Where("name = ?", roleName).First(&role)
-	if result.Error != nil {
-		return "", errors.ErrInvalidRole
-	}
-	user.RoleID = role.ID
-
-	// Сохранение пользователя
-	if err := database.DB.Create(user).Error; err != nil {
-		return "", errors.ErrUserExists
-	}
-
-	// Генерация токена
-	token, err := middleware.GenerateToken(user, role.Name)
-	if err != nil {
-		return "", errors.ErrInternalError
-	}
-
-	// Запись в аудит — CREATE
-	s.logAudit(user.ID, user.Username, "CREATE", "User", user.ID)
-
-	return token, nil
-}
-
-// Login - аутентификация
-func (s *AuthService) Login(email, password string) (string, error) {
-	var user model.User
-	var role model.Role
-
-	// Поиск пользователя по email
-	result := database.DB.Where("email = ?", email).Preload("Role").First(&user)
-	if result.Error != nil {
-		if result.Error == gorm.ErrRecordNotFound {
-			return "", errors.ErrUserNotFound
+	var response *dto.AuthResponse
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.users.Create(ctx, user); err != nil {
+			return err
 		}
-		return "", errors.ErrInvalidCredentials
-	}
-
-	// Проверка пароля
-	if !user.CheckPassword(password) {
-		return "", errors.ErrInvalidCredentials
-	}
-
-	// Загрузка роли
-	database.DB.Where("id = ?", user.RoleID).First(&role)
-
-	// Генерация токена
-	token, err := middleware.GenerateToken(&user, role.Name)
+		actor.ID = user.ID
+		actor.Username = user.Username
+		if err := s.audit.Log(ctx, AuditEntry{
+			Actor:    actor,
+			Action:   ActionCreate,
+			Entity:   EntityUser,
+			EntityID: user.ID,
+			Success:  true,
+		}); err != nil {
+			return err
+		}
+		user.Role = *role
+		response, err = s.issueToken(ctx, user, role.Name, actor)
+		return err
+	})
 	if err != nil {
-		return "", errors.ErrInternalError
+		return nil, mapAuthError(err)
 	}
 
-	// Запись в аудит — LOGIN
-	s.logAudit(user.ID, user.Username, "LOGIN", "User", user.ID)
-
-	return token, nil
+	return response, nil
 }
 
-// logAudit - вспомогательная функция записи в журнал аудита
-func (s *AuthService) logAudit(userID uint, userName, action, entity string, entityID uint) {
-	database.DB.Create(&model.AuditLog{
-		UserID:    userID,
-		UserName:  userName,
-		Action:    action,
-		Entity:    entity,
-		EntityID:  entityID,
-		Timestamp: time.Now(),
+// CreateUser создаёт пользователя с явно указанной ролью (только администратор).
+//
+// Метод намеренно не выпускает токен и не устанавливает cookie: администратор
+// создаёт учётную запись, а не входит под ней. Ранее здесь вызывался
+// setAuthCookie с токеном нового пользователя, из-за чего сессия администратора
+// подменялась сессией созданного сотрудника.
+func (s *AuthService) CreateUser(ctx context.Context, req dto.AdminRegisterRequest, actor dto.Actor) (*dto.UserResponse, error) {
+	role, err := s.users.RoleByName(ctx, strings.ToLower(strings.TrimSpace(req.Role)))
+	if err != nil {
+		return nil, apperrors.ErrInvalidRole
+	}
+
+	user := &model.User{
+		Username: strings.TrimSpace(req.Username),
+		Email:    normalizeEmail(req.Email),
+		RoleID:   role.ID,
+	}
+	if err := user.SetPassword(req.Password); err != nil {
+		return nil, apperrors.ErrInternalError.WithDetails("не удалось обработать пароль")
+	}
+
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.users.Create(ctx, user); err != nil {
+			return err
+		}
+		return s.audit.Log(ctx, AuditEntry{
+			Actor:    actor,
+			Action:   ActionCreate,
+			Entity:   EntityUser,
+			EntityID: user.ID,
+			Success:  true,
+		})
+	})
+	if err != nil {
+		return nil, mapAuthError(err)
+	}
+
+	return &dto.UserResponse{
+		ID:       user.ID,
+		Username: user.Username,
+		Email:    user.Email,
+		Role:     role.Name,
+	}, nil
+}
+
+// Login проверяет учётные данные и выдаёт токен.
+//
+// Ответ на «пользователь не найден» и «неверный пароль» одинаков: иначе
+// endpoint превращается в средство перебора существующих адресов.
+func (s *AuthService) Login(ctx context.Context, req dto.LoginRequest, actor dto.Actor) (*dto.AuthResponse, error) {
+	user, err := s.users.GetByEmail(ctx, normalizeEmail(req.Email))
+	if err != nil {
+		if stderrors.Is(err, repository.ErrNotFound) {
+			s.audit.LogSafe(ctx, AuditEntry{
+				Actor: actor, Action: ActionLoginFailed, Entity: EntityUser, Success: false,
+			})
+			return nil, apperrors.ErrInvalidCredentials
+		}
+		return nil, err
+	}
+
+	if !user.CheckPassword(req.Password) {
+		actor.ID = user.ID
+		actor.Username = user.Username
+		s.audit.LogSafe(ctx, AuditEntry{
+			Actor: actor, Action: ActionLoginFailed, Entity: EntityUser, EntityID: user.ID, Success: false,
+		})
+		return nil, apperrors.ErrInvalidCredentials
+	}
+
+	roleName := user.Role.Name
+	if roleName == "" {
+		role, err := s.users.RoleByName(ctx, DefaultRole)
+		if err != nil {
+			return nil, apperrors.ErrInternalError
+		}
+		roleName = role.Name
+	}
+
+	actor.ID = user.ID
+	actor.Username = user.Username
+	actor.Role = roleName
+
+	var response *dto.AuthResponse
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		var issueErr error
+		response, issueErr = s.issueToken(ctx, user, roleName, actor)
+		if issueErr != nil {
+			return issueErr
+		}
+		return s.audit.Log(ctx, AuditEntry{
+			Actor: actor, Action: ActionLogin, Entity: EntityUser, EntityID: user.ID, Success: true,
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+// Logout отзывает текущую сессию: токен перестаёт действовать немедленно.
+func (s *AuthService) Logout(ctx context.Context, tokenID string, actor dto.Actor) error {
+	if tokenID == "" {
+		return apperrors.ErrTokenInvalid
+	}
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.sessions.Revoke(ctx, tokenID, s.now()); err != nil {
+			return err
+		}
+		return s.audit.Log(ctx, AuditEntry{
+			Actor: actor, Action: ActionLogout, Entity: EntityUser, EntityID: actor.ID, Success: true,
+		})
 	})
 }
 
-// createDefaultRoles - создание ролей по умолчанию
-func (s *AuthService) createDefaultRoles() {
-	roles := []model.Role{
-		{Name: "admin"},
-		{Name: "operator"},
-		{Name: "analyst"},
-		{Name: "user"},
+// Authenticate проверяет токен и состояние сессии. Используется middleware.
+func (s *AuthService) Authenticate(ctx context.Context, rawToken string) (dto.AuthResult, error) {
+	claims, err := s.issuer.Parse(rawToken)
+	if err != nil {
+		return dto.AuthResult{}, apperrors.ErrTokenInvalid
 	}
 
-	for _, role := range roles {
-		database.DB.FirstOrCreate(&role, model.Role{Name: role.Name})
+	session, err := s.sessions.GetByTokenID(ctx, claims.ID)
+	if err != nil {
+		if stderrors.Is(err, repository.ErrNotFound) {
+			return dto.AuthResult{}, apperrors.ErrTokenRevoked
+		}
+		return dto.AuthResult{}, err
+	}
+	if !session.IsActive(s.now()) {
+		return dto.AuthResult{}, apperrors.ErrTokenRevoked
+	}
+
+	return dto.AuthResult{
+		Actor: dto.Actor{
+			ID:       claims.UserID,
+			Username: claims.Username,
+			Role:     claims.Role,
+		},
+		TokenID: claims.ID,
+	}, nil
+}
+
+// Me возвращает профиль пользователя по идентификатору из токена.
+func (s *AuthService) Me(ctx context.Context, userID uint) (*dto.UserResponse, error) {
+	user, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		if stderrors.Is(err, repository.ErrNotFound) {
+			return nil, apperrors.ErrUserNotFound
+		}
+		return nil, err
+	}
+	return &dto.UserResponse{
+		ID:       user.ID,
+		Username: user.Username,
+		Email:    user.Email,
+		Role:     user.Role.Name,
+	}, nil
+}
+
+// issueToken выпускает токен и создаёт серверную сессию.
+func (s *AuthService) issueToken(ctx context.Context, user *model.User, roleName string, actor dto.Actor) (*dto.AuthResponse, error) {
+	issued, err := s.issuer.Issue(user, roleName, token.SessionMeta{
+		IP:        truncate(actor.IP, 64),
+		UserAgent: truncate(actor.UserAgent, 255),
+	})
+	if err != nil {
+		return nil, apperrors.ErrInternalError.WithDetails("не удалось выпустить токен")
+	}
+
+	session := &model.Session{
+		UserID:    user.ID,
+		TokenID:   issued.TokenID,
+		ExpiresAt: issued.ExpiresAt,
+		IP:        truncate(actor.IP, 64),
+		UserAgent: truncate(actor.UserAgent, 255),
+	}
+	if err := s.sessions.Create(ctx, session); err != nil {
+		return nil, err
+	}
+
+	return &dto.AuthResponse{
+		Token:     issued.Token,
+		ExpiresAt: issued.ExpiresAt,
+		User: dto.UserResponse{
+			ID:       user.ID,
+			Username: user.Username,
+			Email:    user.Email,
+			Role:     roleName,
+		},
+	}, nil
+}
+
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// mapAuthError переводит ошибки хранилища в прикладные ошибки.
+func mapAuthError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case stderrors.Is(err, repository.ErrDuplicate):
+		return apperrors.ErrUserExists
+	case stderrors.Is(err, repository.ErrNotFound):
+		return apperrors.ErrUserNotFound
+	default:
+		return err
 	}
 }

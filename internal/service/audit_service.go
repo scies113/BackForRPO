@@ -1,111 +1,164 @@
 package service
 
 import (
-	"BackendFootball/internal/database"
-	"BackendFootball/internal/model"
-	"strconv"
+	"context"
 	"time"
+
+	"BackendFootball/internal/dto"
+	"BackendFootball/internal/logger"
+	"BackendFootball/internal/model"
+	"BackendFootball/internal/repository"
 )
 
-type AuditService struct{}
+// Действия, фиксируемые в журнале аудита.
+const (
+	ActionCreate       = "CREATE"
+	ActionUpdate       = "UPDATE"
+	ActionDelete       = "DELETE"
+	ActionLogin        = "LOGIN"
+	ActionLoginFailed  = "LOGIN_FAILED"
+	ActionLogout       = "LOGOUT"
+	ActionPredict      = "PREDICT"
+	ActionAccessDenied = "ACCESS_DENIED"
+)
 
-func NewAuditService() *AuditService {
-	return &AuditService{}
-}
+// Сущности, над которыми выполняются действия.
+const (
+	EntityMatch      = "Match"
+	EntityUser       = "User"
+	EntityPrediction = "Prediction"
+)
 
-// AuditFilter - параметры фильтрации аудита
-type AuditFilter struct {
-	UserID   string
+// AuditEntry — описание события для журнала.
+type AuditEntry struct {
+	Actor    dto.Actor
 	Action   string
-	DateFrom string
-	DateTo   string
-	Page     int
-	Limit    int
+	Entity   string
+	EntityID uint
+	Detail   string
+	Success  bool
 }
 
-// AuditResponse - ответ с пагинацией
-type AuditResponse struct {
-	Data       []model.AuditLog `json:"data"`
-	Total      int64            `json:"total"`
-	Page       int              `json:"page"`
-	Limit      int              `json:"limit"`
-	TotalPages int              `json:"total_pages"`
+// AuditService отвечает за запись и чтение журнала действий.
+type AuditService struct {
+	repo repository.AuditRepository
+	now  func() time.Time
 }
 
-// GetAllLogs - получение всех записей журнала аудита
-func (s *AuditService) GetAllLogs() ([]model.AuditLog, error) {
-	var logs []model.AuditLog
-	err := database.DB.Order("timestamp DESC").Find(&logs).Error
-	return logs, err
+// NewAuditService создаёт сервис аудита.
+func NewAuditService(repo repository.AuditRepository) *AuditService {
+	return &AuditService{repo: repo, now: time.Now}
 }
 
-// GetLogsFiltered - получение записей с фильтрацией и пагинацией
-func (s *AuditService) GetLogsFiltered(filter AuditFilter) (*AuditResponse, error) {
-	// Значения по умолчанию
-	if filter.Page <= 0 {
-		filter.Page = 1
+// Log записывает событие.
+//
+// Ошибка записи возвращается вызывающему: аудит вызывается внутри транзакции
+// бизнес-операции, и если журнал недоступен, операция не должна считаться
+// успешной (fail-closed). Иначе журнал перестаёт быть доказательством.
+func (s *AuditService) Log(ctx context.Context, e AuditEntry) error {
+	entry := &model.AuditLog{
+		UserID:    e.Actor.ID,
+		UserName:  e.Actor.Username,
+		Action:    e.Action,
+		Entity:    e.Entity,
+		EntityID:  e.EntityID,
+		Detail:    truncate(e.Detail, 255),
+		Success:   e.Success,
+		IP:        truncate(e.Actor.IP, 64),
+		UserAgent: truncate(e.Actor.UserAgent, 255),
+		RequestID: truncate(e.Actor.RequestID, 64),
+		Timestamp: s.now(),
 	}
-	if filter.Limit <= 0 {
-		filter.Limit = 50
+	if err := s.repo.Create(ctx, entry); err != nil {
+		logger.Error("не удалось записать запись аудита",
+			"error", err,
+			"action", e.Action,
+			"entity", e.Entity,
+			"entity_id", e.EntityID,
+		)
+		return err
 	}
-	if filter.Limit > 100 {
-		filter.Limit = 100
-	}
+	return nil
+}
 
-	query := database.DB.Model(&model.AuditLog{})
-
-	// Фильтр по user_id
-	if filter.UserID != "" {
-		if uid, err := strconv.ParseUint(filter.UserID, 10, 32); err == nil {
-			query = query.Where("user_id = ?", uint(uid))
-		}
+// LogSafe записывает событие, не прерывая основной сценарий при ошибке.
+// Используется там, где журналирование не должно мешать ответу клиенту
+// (например, фиксация неудачного входа).
+func (s *AuditService) LogSafe(ctx context.Context, e AuditEntry) {
+	if err := s.Log(ctx, e); err != nil {
+		logger.Warn("запись аудита пропущена", "action", e.Action, "error", err)
 	}
+}
 
-	// Фильтр по действию (CREATE, UPDATE, DELETE, LOGIN, PREDICT)
-	if filter.Action != "" {
-		query = query.Where("action = ?", filter.Action)
-	}
+// RecordAccessDenied фиксирует отказ в доступе к эндпоинту.
+// Реализует интерфейс middleware.DenialRecorder.
+func (s *AuditService) RecordAccessDenied(ctx context.Context, actor dto.Actor, path string) {
+	s.LogSafe(ctx, AuditEntry{
+		Actor:   actor,
+		Action:  ActionAccessDenied,
+		Entity:  "Endpoint",
+		Detail:  path,
+		Success: false,
+	})
+}
 
-	// Фильтр по дате (от)
-	if filter.DateFrom != "" {
-		if t, err := time.Parse("2006-01-02", filter.DateFrom); err == nil {
-			query = query.Where("timestamp >= ?", t)
-		}
-	}
+// List возвращает страницу журнала с фильтрацией.
+func (s *AuditService) List(ctx context.Context, f dto.AuditFilter) (dto.AuditListResponse, error) {
+	f.Normalize()
 
-	// Фильтр по дате (до)
-	if filter.DateTo != "" {
-		if t, err := time.Parse("2006-01-02", filter.DateTo); err == nil {
-			// Включаем весь день date_to
-			query = query.Where("timestamp < ?", t.AddDate(0, 0, 1))
-		}
-	}
-
-	// Подсчёт общего количества записей
-	var total int64
-	if err := query.Count(&total).Error; err != nil {
-		return nil, err
-	}
-
-	// Пагинация
-	offset := (filter.Page - 1) * filter.Limit
-	var logs []model.AuditLog
-	err := query.Order("timestamp DESC").Offset(offset).Limit(filter.Limit).Find(&logs).Error
+	items, total, err := s.repo.List(ctx, repository.AuditQuery{
+		ListOptions: repository.ListOptions{Limit: f.Limit, Offset: f.Offset()},
+		UserID:      f.UserID,
+		Action:      f.Action,
+		DateFrom:    f.DateFrom,
+		DateTo:      f.DateTo,
+	})
 	if err != nil {
-		return nil, err
+		return dto.AuditListResponse{}, err
 	}
 
-	// Вычисление количества страниц
-	totalPages := int(total) / filter.Limit
-	if int(total)%filter.Limit != 0 {
-		totalPages++
+	data := make([]dto.AuditLogResponse, 0, len(items))
+	for _, item := range items {
+		data = append(data, dto.AuditLogResponse{
+			ID:        item.ID,
+			UserID:    item.UserID,
+			UserName:  item.UserName,
+			Action:    item.Action,
+			Entity:    item.Entity,
+			EntityID:  item.EntityID,
+			Detail:    item.Detail,
+			Success:   item.Success,
+			IP:        item.IP,
+			UserAgent: item.UserAgent,
+			RequestID: item.RequestID,
+			Timestamp: item.Timestamp,
+		})
 	}
 
-	return &AuditResponse{
-		Data:       logs,
-		Total:      total,
-		Page:       filter.Page,
-		Limit:      filter.Limit,
-		TotalPages: totalPages,
+	totalPages := 0
+	if f.Limit > 0 {
+		totalPages = int(total) / f.Limit
+		if int(total)%f.Limit != 0 {
+			totalPages++
+		}
+	}
+
+	return dto.AuditListResponse{
+		Data: data,
+		Pagination: dto.Pagination{
+			Page:       f.Page,
+			Limit:      f.Limit,
+			Total:      total,
+			TotalPages: totalPages,
+		},
 	}, nil
+}
+
+// truncate обрезает строку до maxRunes символов (защита от переполнения колонок).
+func truncate(s string, maxRunes int) string {
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return string(runes[:maxRunes])
 }
