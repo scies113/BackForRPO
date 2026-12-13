@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -17,14 +18,18 @@ import (
 type sentTelegramCall struct {
 	Kind      string
 	ChatID    int64
+	MessageID int64
 	PhotoSlot string
 	Text      string
 	Markup    *telegram.InlineKeyboardMarkup
 }
 
 type fakeTelegramClient struct {
-	mu    sync.Mutex
-	calls []sentTelegramCall
+	mu        sync.Mutex
+	nextMsgID int64
+	editErr   error
+	calls     []sentTelegramCall
+	toasts    []string
 }
 
 func (f *fakeTelegramClient) GetMe(context.Context) (*telegram.BotInfo, error) {
@@ -35,21 +40,58 @@ func (f *fakeTelegramClient) GetUpdates(context.Context, int64, int) ([]telegram
 	return nil, nil
 }
 
-func (f *fakeTelegramClient) SendMessage(_ context.Context, chatID int64, text string, markup *telegram.InlineKeyboardMarkup) error {
+func (f *fakeTelegramClient) SendMessage(_ context.Context, chatID int64, text string, markup *telegram.InlineKeyboardMarkup) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, sentTelegramCall{Kind: "message", ChatID: chatID, Text: text, Markup: markup})
+	f.nextMsgID++
+	id := f.nextMsgID
+	f.calls = append(f.calls, sentTelegramCall{Kind: "message", ChatID: chatID, MessageID: id, Text: text, Markup: markup})
+	return id, nil
+}
+
+func (f *fakeTelegramClient) SendPhoto(_ context.Context, chatID int64, slot string, caption string, markup *telegram.InlineKeyboardMarkup) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextMsgID++
+	id := f.nextMsgID
+	f.calls = append(f.calls, sentTelegramCall{Kind: "photo", ChatID: chatID, MessageID: id, PhotoSlot: slot, Text: caption, Markup: markup})
+	return id, nil
+}
+
+func (f *fakeTelegramClient) EditMessageText(_ context.Context, chatID int64, messageID int64, text string, markup *telegram.InlineKeyboardMarkup) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.editErr != nil {
+		return f.editErr
+	}
+	f.calls = append(f.calls, sentTelegramCall{Kind: "edit_text", ChatID: chatID, MessageID: messageID, Text: text, Markup: markup})
 	return nil
 }
 
-func (f *fakeTelegramClient) SendPhoto(_ context.Context, chatID int64, slot string, caption string, markup *telegram.InlineKeyboardMarkup) error {
+func (f *fakeTelegramClient) EditMessagePhoto(_ context.Context, chatID int64, messageID int64, slot string, caption string, markup *telegram.InlineKeyboardMarkup) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, sentTelegramCall{Kind: "photo", ChatID: chatID, PhotoSlot: slot, Text: caption, Markup: markup})
+	if f.editErr != nil {
+		return f.editErr
+	}
+	f.calls = append(f.calls, sentTelegramCall{Kind: "edit_photo", ChatID: chatID, MessageID: messageID, PhotoSlot: slot, Text: caption, Markup: markup})
 	return nil
 }
 
-func (f *fakeTelegramClient) AnswerCallbackQuery(context.Context, string, string) error { return nil }
+func (f *fakeTelegramClient) DeleteMessage(_ context.Context, chatID int64, messageID int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, sentTelegramCall{Kind: "delete", ChatID: chatID, MessageID: messageID})
+	return nil
+}
+
+func (f *fakeTelegramClient) AnswerCallbackQuery(_ context.Context, _ string, text string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.toasts = append(f.toasts, text)
+	return nil
+}
+
 func (f *fakeTelegramClient) SetMyCommands(context.Context, []telegram.BotCommand) error {
 	return nil
 }
@@ -82,7 +124,6 @@ func (r *memTelegramRepo) UpsertSubscriber(_ context.Context, sub *model.Telegra
 	if existing, ok := r.subs[sub.ChatID]; ok {
 		existing.Username = sub.Username
 		existing.FirstName = sub.FirstName
-		existing.IsActive = true
 		return nil
 	}
 	cp := *sub
@@ -159,6 +200,17 @@ func (r *memTelegramRepo) UpdateSubscriberActive(_ context.Context, chatID int64
 		return repository.ErrNotFound
 	}
 	sub.IsActive = active
+	return nil
+}
+
+func (r *memTelegramRepo) UpdateSubscriberMenuMessageID(_ context.Context, chatID int64, messageID int64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	sub, ok := r.subs[chatID]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	sub.MenuMessageID = messageID
 	return nil
 }
 
@@ -310,12 +362,12 @@ func TestTelegramService_HistoryShowsProbsButUpcomingRedirectsToSite(t *testing.
 		},
 	})
 
-	// Открываем карточку ПРОШЕДШЕГО матча — проценты архивного прогноза должны показаться в боте!
+	// Открываем карточку ПРОШЕДШЕГО матча — редактируем то же меню-сообщение (Single-Message UI).
 	svc.HandleUpdate(context.Background(), telegram.Update{
 		CallbackQuery: &telegram.CallbackQuery{
 			ID:      "cb1",
 			From:    telegram.User{ID: 555},
-			Message: &telegram.Message{Chat: telegram.Chat{ID: 555}},
+			Message: &telegram.Message{MessageID: 1, Chat: telegram.Chat{ID: 555}},
 			Data:    "hist:1",
 		},
 	})
@@ -325,22 +377,25 @@ func TestTelegramService_HistoryShowsProbsButUpcomingRedirectsToSite(t *testing.
 		CallbackQuery: &telegram.CallbackQuery{
 			ID:      "cb2",
 			From:    telegram.User{ID: 555},
-			Message: &telegram.Message{Chat: telegram.Chat{ID: 555}},
+			Message: &telegram.Message{MessageID: 1, Chat: telegram.Chat{ID: 555}},
 			Data:    "hist:2",
 		},
 	})
 
 	calls := tgClient.snapshot()
 	if len(calls) != 3 {
-		t.Fatalf("ожидалось 3 сообщения, получено %d", len(calls))
+		t.Fatalf("ожидалось 3 вызова (1 sendPhoto + 2 editMessagePhoto), получено %d", len(calls))
 	}
 
 	pastMsg := calls[1]
-	if pastMsg.PhotoSlot != "level3" || !strings.Contains(pastMsg.Text, "58%") || !strings.Contains(pastMsg.Text, "Архивный прогноз ИИ") {
-		t.Fatalf("прошедший матч должен показывать архивный прогноз в боте, получено: %+v", pastMsg)
+	if pastMsg.Kind != "edit_photo" || pastMsg.MessageID != 1 || pastMsg.PhotoSlot != "level3" || !strings.Contains(pastMsg.Text, "58%") || !strings.Contains(pastMsg.Text, "Архивный прогноз ИИ") {
+		t.Fatalf("прошедший матч должен редактировать меню и показывать архивный прогноз в боте, получено: %+v", pastMsg)
 	}
 
 	futureMsg := calls[2]
+	if futureMsg.Kind != "edit_photo" || futureMsg.MessageID != 1 {
+		t.Fatalf("предстоящий матч должен редактировать меню-сообщение #1, получено: %+v", futureMsg)
+	}
 	if strings.Contains(futureMsg.Text, "61%") {
 		t.Fatalf("предстоящий матч НЕ должен раскрывать проценты в боте: %s", futureMsg.Text)
 	}
@@ -422,14 +477,14 @@ func TestTelegramService_LinkAccountTokenFlow(t *testing.T) {
 
 	svc.HandleUpdate(context.Background(), telegram.Update{
 		Message: &telegram.Message{
-			Chat: telegram.Chat{ID: 753007093},
-			From: &telegram.User{ID: 753007093, FirstName: "Максим"},
+			Chat: telegram.Chat{ID: 100001},
+			From: &telegram.User{ID: 100001, FirstName: "Тест"},
 			Text: "/start link_" + tokResp.Token,
 		},
 	})
 
 	sub, err := tgRepo.GetSubscriberByUserID(context.Background(), 7)
-	if err != nil || sub.ChatID != 753007093 {
+	if err != nil || sub.ChatID != 100001 {
 		t.Fatalf("аккаунт не привязался: sub=%+v err=%v", sub, err)
 	}
 }
@@ -598,5 +653,196 @@ func TestTelegramService_NewsCommandAndOnNewNewsBridge(t *testing.T) {
 	}, 5)
 	if lvl != model.MatchLevelRegular || len(selected) != 1 {
 		t.Fatalf("для general ожидался Level 1, получено level=%d len=%d", lvl, len(selected))
+	}
+}
+
+func TestTelegramService_SingleMessageUIAndPushNotifications(t *testing.T) {
+	now := time.Date(2026, 12, 13, 19, 0, 0, 0, time.UTC)
+	tgRepo := newMemTelegramRepo()
+	tgClient := &fakeTelegramClient{}
+	newsRepo := newNewsRepoStub()
+
+	upcoming := &model.Match{
+		HomeTeam:        "Arsenal",
+		AwayTeam:        "Liverpool",
+		MatchDate:       now.Add(4 * time.Hour),
+		ImportanceLevel: 3,
+		EventLabel:      "Битва за вершину АПЛ",
+	}
+	upcoming.ID = 10
+
+	svc := NewTelegramService(config.TelegramConfig{
+		Enabled:      true,
+		Token:        "test-token",
+		BotUsername:  "footballstatisticsSPO_bot",
+		PublicWebURL: "https://epl.example.com",
+	}, tgClient, tgRepo, newMatchRepo(upcoming), nil)
+	svc.SetNewsRepository(newsRepo)
+	svc.now = func() time.Time { return now }
+
+	ctx := context.Background()
+
+	// 1. /start создаёт ровно одно меню-сообщение (#1) и запоминает его ID.
+	svc.HandleUpdate(ctx, telegram.Update{
+		Message: &telegram.Message{
+			MessageID: 100,
+			Chat:      telegram.Chat{ID: 753, Type: "private"},
+			From:      &telegram.User{ID: 753, FirstName: "Максим", Username: "max"},
+			Text:      "/start",
+		},
+	})
+	sub, err := tgRepo.GetSubscriberByChatID(ctx, 753)
+	if err != nil || sub.MenuMessageID != 1 {
+		t.Fatalf("ожидался menu_message_id=1, получено sub=%+v err=%v", sub, err)
+	}
+
+	// 2. Серия кликов по кнопкам внутри меню редактирует сообщение #1 на месте (0 новых сообщений!).
+	for _, cbData := range []string{
+		"menu:upcoming",
+		"menu:news",
+		"menu:history",
+		"menu:digest",
+		"menu:settings",
+		"set_level:2",
+		"toggle_active",
+		"menu:link",
+		"menu:home",
+	} {
+		svc.HandleUpdate(ctx, telegram.Update{
+			CallbackQuery: &telegram.CallbackQuery{
+				ID:      "cb-" + cbData,
+				From:    telegram.User{ID: 753, FirstName: "Максим"},
+				Message: &telegram.Message{MessageID: 1, Chat: telegram.Chat{ID: 753, Type: "private"}},
+				Data:    cbData,
+			},
+		})
+	}
+
+	calls := tgClient.snapshot()
+	sentPhotos := 0
+	editedPhotos := 0
+	for _, c := range calls {
+		switch c.Kind {
+		case "photo", "message":
+			sentPhotos++
+		case "edit_photo":
+			editedPhotos++
+			if c.MessageID != 1 {
+				t.Fatalf("ожидалось редактирование сообщения #1, получено #%d", c.MessageID)
+			}
+		}
+	}
+	if sentPhotos != 1 || editedPhotos != 9 {
+		t.Fatalf("Single-Message UI нарушен: sentPhotos=%d (ожидалось 1), editedPhotos=%d (ожидалось 9)", sentPhotos, editedPhotos)
+	}
+
+	// Пауза (toggle_active) должна сохраниться даже после повторного /start.
+	sub, _ = tgRepo.GetSubscriberByChatID(ctx, 753)
+	if sub.IsActive || sub.MinLevel != 2 {
+		t.Fatalf("ожидались is_active=false, min_level=2, получено %+v", sub)
+	}
+
+	// 3. Повторный /start переносит меню вниз: отправляет #2 и удаляет старое #1, не сбрасывая паузу.
+	svc.HandleUpdate(ctx, telegram.Update{
+		Message: &telegram.Message{
+			MessageID: 101,
+			Chat:      telegram.Chat{ID: 753, Type: "private"},
+			From:      &telegram.User{ID: 753, FirstName: "Максим"},
+			Text:      "/start",
+		},
+	})
+	sub, _ = tgRepo.GetSubscriberByChatID(ctx, 753)
+	if sub.MenuMessageID != 2 || sub.IsActive {
+		t.Fatalf("после повторного /start ожидались menu_message_id=2 и is_active=false, получено %+v", sub)
+	}
+
+	// Включаем уведомления обратно, чтобы проверить push-дайджест.
+	_ = tgRepo.UpdateSubscriberActive(ctx, 753, true)
+
+	// 4. Push-дайджест приходит ОТДЕЛЬНЫМ сообщением (#3) с кнопками "push:*" и НЕ меняет menu_message_id (#2).
+	res, err := svc.SendPriorityDigest(ctx, true, dto.Actor{ID: 1, Role: "admin"})
+	if err != nil || res.Sent != 1 {
+		t.Fatalf("SendPriorityDigest: res=%+v err=%v", res, err)
+	}
+	sub, _ = tgRepo.GetSubscriberByChatID(ctx, 753)
+	if sub.MenuMessageID != 2 {
+		t.Fatalf("push-дайджест не должен менять menu_message_id (#2), получено %d", sub.MenuMessageID)
+	}
+	calls = tgClient.snapshot()
+	pushCall := calls[len(calls)-1]
+	if pushCall.Kind != "photo" || pushCall.MessageID != 3 {
+		t.Fatalf("push-дайджест должен быть новым фото-сообщением #3, получено %+v", pushCall)
+	}
+	hasPushBtn := false
+	for _, row := range pushCall.Markup.InlineKeyboard {
+		for _, btn := range row {
+			if btn.CallbackData == "push:settings" {
+				hasPushBtn = true
+			}
+		}
+	}
+	if !hasPushBtn {
+		t.Fatalf("кнопки под push-уведомлением должны использовать префикс push:, получено: %+v", pushCall.Markup)
+	}
+
+	// 5. Клик по кнопке push:settings под уведомлением #3 НЕ трогает #3, удаляет старое меню #2 и открывает новое #4.
+	beforePushClick := len(tgClient.snapshot())
+	svc.HandleUpdate(ctx, telegram.Update{
+		CallbackQuery: &telegram.CallbackQuery{
+			ID:      "cb-push-settings",
+			From:    telegram.User{ID: 753, FirstName: "Максим"},
+			Message: &telegram.Message{MessageID: 3, Chat: telegram.Chat{ID: 753, Type: "private"}},
+			Data:    "push:settings",
+		},
+	})
+	afterPushClick := tgClient.snapshot()[beforePushClick:]
+	for _, c := range afterPushClick {
+		if (c.Kind == "edit_photo" || c.Kind == "delete") && c.MessageID == 3 {
+			t.Fatalf("push-уведомление #3 не должно редактироваться или удаляться: %+v", c)
+		}
+	}
+	sub, _ = tgRepo.GetSubscriberByChatID(ctx, 753)
+	if sub.MenuMessageID != 4 {
+		t.Fatalf("после клика по push:settings ожидался новый menu_message_id=4, получено %d", sub.MenuMessageID)
+	}
+
+	// 6. Если редактирование сообщения #4 не удалось (например, старше 48ч), бот мягко пересоздаёт меню (#5).
+	tgClient.mu.Lock()
+	tgClient.editErr = errors.New("telegram editMessageMedia (400): Bad Request: message can't be edited")
+	tgClient.mu.Unlock()
+
+	svc.HandleUpdate(ctx, telegram.Update{
+		CallbackQuery: &telegram.CallbackQuery{
+			ID:      "cb-fallback",
+			From:    telegram.User{ID: 753, FirstName: "Максим"},
+			Message: &telegram.Message{MessageID: 4, Chat: telegram.Chat{ID: 753, Type: "private"}},
+			Data:    "menu:upcoming",
+		},
+	})
+	sub, _ = tgRepo.GetSubscriberByChatID(ctx, 753)
+	if sub.MenuMessageID != 5 {
+		t.Fatalf("после fallback ожидался новый menu_message_id=5, получено %d", sub.MenuMessageID)
+	}
+
+	// 7. Пустое сообщение (стикер/сервисное событие) и групповой чат игнорируются без фантомных приветствий.
+	beforeIgnored := len(tgClient.snapshot())
+	svc.HandleUpdate(ctx, telegram.Update{
+		Message: &telegram.Message{
+			MessageID: 200,
+			Chat:      telegram.Chat{ID: 753, Type: "private"},
+			From:      &telegram.User{ID: 753, FirstName: "Максим"},
+			Text:      "",
+		},
+	})
+	svc.HandleUpdate(ctx, telegram.Update{
+		Message: &telegram.Message{
+			MessageID: 201,
+			Chat:      telegram.Chat{ID: -100999, Type: "supergroup"},
+			From:      &telegram.User{ID: 753, FirstName: "Максим"},
+			Text:      "/start",
+		},
+	})
+	if len(tgClient.snapshot()) != beforeIgnored {
+		t.Fatalf("пустые сообщения и групповые чаты должны игнорироваться, лишних вызовов: %d", len(tgClient.snapshot())-beforeIgnored)
 	}
 }

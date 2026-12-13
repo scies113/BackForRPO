@@ -36,8 +36,11 @@ const (
 type Client interface {
 	GetMe(ctx context.Context) (*BotInfo, error)
 	GetUpdates(ctx context.Context, offset int64, timeoutSec int) ([]Update, error)
-	SendMessage(ctx context.Context, chatID int64, text string, markup *InlineKeyboardMarkup) error
-	SendPhoto(ctx context.Context, chatID int64, photoSlot string, caption string, markup *InlineKeyboardMarkup) error
+	SendMessage(ctx context.Context, chatID int64, text string, markup *InlineKeyboardMarkup) (int64, error)
+	SendPhoto(ctx context.Context, chatID int64, photoSlot string, caption string, markup *InlineKeyboardMarkup) (int64, error)
+	EditMessageText(ctx context.Context, chatID int64, messageID int64, text string, markup *InlineKeyboardMarkup) error
+	EditMessagePhoto(ctx context.Context, chatID int64, messageID int64, photoSlot string, caption string, markup *InlineKeyboardMarkup) error
+	DeleteMessage(ctx context.Context, chatID int64, messageID int64) error
 	AnswerCallbackQuery(ctx context.Context, callbackID string, text string) error
 	SetMyCommands(ctx context.Context, commands []BotCommand) error
 }
@@ -110,8 +113,9 @@ type apiEnvelope struct {
 	ErrorCode   int             `json:"error_code,omitempty"`
 }
 
-type sentPhotoResult struct {
-	Photo []struct {
+type sentMessageResult struct {
+	MessageID int64 `json:"message_id"`
+	Photo     []struct {
 		FileID string `json:"file_id"`
 	} `json:"photo"`
 }
@@ -225,7 +229,7 @@ func (c *HTTPClient) GetUpdates(ctx context.Context, offset int64, timeoutSec in
 	return updates, nil
 }
 
-func (c *HTTPClient) SendMessage(ctx context.Context, chatID int64, text string, markup *InlineKeyboardMarkup) error {
+func (c *HTTPClient) SendMessage(ctx context.Context, chatID int64, text string, markup *InlineKeyboardMarkup) (int64, error) {
 	payload := map[string]any{
 		"chat_id":                  chatID,
 		"text":                     truncateRunes(text, maxMessageRunes),
@@ -235,12 +239,16 @@ func (c *HTTPClient) SendMessage(ctx context.Context, chatID int64, text string,
 	if markup != nil {
 		payload["reply_markup"] = markup
 	}
-	return c.callJSON(ctx, c.httpClient, "sendMessage", payload, nil)
+	var res sentMessageResult
+	if err := c.callJSON(ctx, c.httpClient, "sendMessage", payload, &res); err != nil {
+		return 0, err
+	}
+	return res.MessageID, nil
 }
 
 // SendPhoto отправляет фото по имени слота (например "level3", "prediction_ready").
 // Если файл в папке фото отсутствует или загрузка не удалась, аккуратно откатывается на SendMessage.
-func (c *HTTPClient) SendPhoto(ctx context.Context, chatID int64, photoSlot string, caption string, markup *InlineKeyboardMarkup) error {
+func (c *HTTPClient) SendPhoto(ctx context.Context, chatID int64, photoSlot string, caption string, markup *InlineKeyboardMarkup) (int64, error) {
 	photoPath, sig, ok := c.resolvePhoto(photoSlot)
 	if !ok {
 		return c.SendMessage(ctx, chatID, caption, markup)
@@ -259,24 +267,176 @@ func (c *HTTPClient) SendPhoto(ctx context.Context, chatID int64, photoSlot stri
 		if markup != nil {
 			payload["reply_markup"] = markup
 		}
-		if err := c.callJSON(ctx, c.httpClient, "sendPhoto", payload, nil); err == nil {
-			return nil
+		var res sentMessageResult
+		if err := c.callJSON(ctx, c.httpClient, "sendPhoto", payload, &res); err == nil {
+			return res.MessageID, nil
 		}
 		// Если file_id устарел (например, сменили бота/токен) — очистим и загрузим файл заново.
 		c.clearCachedFileID(photoSlot)
 	}
 
-	if err := c.uploadPhotoMultipart(ctx, chatID, photoSlot, photoPath, sig, safeCaption, markup); err != nil {
+	msgID, err := c.uploadPhotoMultipart(ctx, chatID, photoSlot, photoPath, sig, safeCaption, markup)
+	if err != nil {
 		logger.Warn("не удалось отправить фото в Telegram, откат на текстовое сообщение",
 			"slot", photoSlot, "error", err)
 		return c.SendMessage(ctx, chatID, caption, markup)
 	}
-	return nil
+	return msgID, nil
+}
+
+// EditMessageText редактирует текст и inline-кнопки существующего текстового сообщения.
+func (c *HTTPClient) EditMessageText(ctx context.Context, chatID int64, messageID int64, text string, markup *InlineKeyboardMarkup) error {
+	payload := map[string]any{
+		"chat_id":                  chatID,
+		"message_id":               messageID,
+		"text":                     truncateRunes(text, maxMessageRunes),
+		"parse_mode":               "HTML",
+		"disable_web_page_preview": true,
+	}
+	if markup != nil {
+		payload["reply_markup"] = markup
+	}
+	err := c.callJSON(ctx, c.httpClient, "editMessageText", payload, nil)
+	if isMessageNotModifiedError(err) {
+		return nil
+	}
+	return err
+}
+
+// EditMessagePhoto заменяет фото, подпись и inline-кнопки в существующем сообщении (Single-Message UI).
+// Если слот фото отсутствует на диске, откатывается на EditMessageText.
+func (c *HTTPClient) EditMessagePhoto(ctx context.Context, chatID int64, messageID int64, photoSlot string, caption string, markup *InlineKeyboardMarkup) error {
+	photoPath, sig, ok := c.resolvePhoto(photoSlot)
+	if !ok {
+		return c.EditMessageText(ctx, chatID, messageID, caption, markup)
+	}
+
+	safeCaption := truncateRunes(caption, maxCaptionRunes)
+
+	if cachedID := c.getCachedFileID(photoSlot, sig); cachedID != "" {
+		payload := map[string]any{
+			"chat_id":    chatID,
+			"message_id": messageID,
+			"media": map[string]any{
+				"type":       "photo",
+				"media":      cachedID,
+				"caption":    safeCaption,
+				"parse_mode": "HTML",
+			},
+		}
+		if markup != nil {
+			payload["reply_markup"] = markup
+		}
+		err := c.callJSON(ctx, c.httpClient, "editMessageMedia", payload, nil)
+		if err == nil || isMessageNotModifiedError(err) {
+			return nil
+		}
+		if isUneditableMessageError(err) {
+			return err
+		}
+		// file_id мог устареть — очищаем кэш и загружаем фото заново.
+		c.clearCachedFileID(photoSlot)
+	}
+
+	err := c.uploadEditPhotoMultipart(ctx, chatID, messageID, photoSlot, photoPath, sig, safeCaption, markup)
+	if isMessageNotModifiedError(err) {
+		return nil
+	}
+	return err
+}
+
+// DeleteMessage удаляет сообщение в чате Telegram (best-effort для Single-Message UI).
+func (c *HTTPClient) DeleteMessage(ctx context.Context, chatID int64, messageID int64) error {
+	payload := map[string]any{
+		"chat_id":    chatID,
+		"message_id": messageID,
+	}
+	return c.callJSON(ctx, c.httpClient, "deleteMessage", payload, nil)
 }
 
 func (c *HTTPClient) uploadPhotoMultipart(
 	ctx context.Context,
 	chatID int64,
+	photoSlot string,
+	photoPath string,
+	sig string,
+	caption string,
+	markup *InlineKeyboardMarkup,
+) (int64, error) {
+	f, err := os.Open(photoPath)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+
+	_ = writer.WriteField("chat_id", strconv.FormatInt(chatID, 10))
+	_ = writer.WriteField("caption", caption)
+	_ = writer.WriteField("parse_mode", "HTML")
+	if markup != nil {
+		rawMarkup, err := json.Marshal(markup)
+		if err != nil {
+			return 0, err
+		}
+		_ = writer.WriteField("reply_markup", string(rawMarkup))
+	}
+
+	part, err := writer.CreateFormFile("photo", filepath.Base(photoPath))
+	if err != nil {
+		return 0, err
+	}
+	if _, err := io.Copy(part, f); err != nil {
+		return 0, err
+	}
+	if err := writer.Close(); err != nil {
+		return 0, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint("sendPhoto"), &body)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return 0, err
+	}
+
+	var env apiEnvelope
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return 0, fmt.Errorf("разбор ответа sendPhoto (HTTP %d): %w", resp.StatusCode, err)
+	}
+	if !env.OK {
+		return 0, fmt.Errorf("telegram sendPhoto (%d): %s", env.ErrorCode, env.Description)
+	}
+
+	// Сохраняем file_id самого крупного размера фото в кэш и возвращаем message_id.
+	var res sentMessageResult
+	if err := json.Unmarshal(env.Result, &res); err == nil {
+		if len(res.Photo) > 0 {
+			fileID := res.Photo[len(res.Photo)-1].FileID
+			if fileID != "" {
+				c.setCachedFileID(photoSlot, sig, fileID)
+			}
+		}
+		return res.MessageID, nil
+	}
+	return 0, nil
+}
+
+func (c *HTTPClient) uploadEditPhotoMultipart(
+	ctx context.Context,
+	chatID int64,
+	messageID int64,
 	photoSlot string,
 	photoPath string,
 	sig string,
@@ -293,8 +453,19 @@ func (c *HTTPClient) uploadPhotoMultipart(
 	writer := multipart.NewWriter(&body)
 
 	_ = writer.WriteField("chat_id", strconv.FormatInt(chatID, 10))
-	_ = writer.WriteField("caption", caption)
-	_ = writer.WriteField("parse_mode", "HTML")
+	_ = writer.WriteField("message_id", strconv.FormatInt(messageID, 10))
+
+	mediaJSON, err := json.Marshal(map[string]any{
+		"type":       "photo",
+		"media":      "attach://photo",
+		"caption":    caption,
+		"parse_mode": "HTML",
+	})
+	if err != nil {
+		return err
+	}
+	_ = writer.WriteField("media", string(mediaJSON))
+
 	if markup != nil {
 		rawMarkup, err := json.Marshal(markup)
 		if err != nil {
@@ -314,7 +485,7 @@ func (c *HTTPClient) uploadPhotoMultipart(
 		return err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint("sendPhoto"), &body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint("editMessageMedia"), &body)
 	if err != nil {
 		return err
 	}
@@ -333,14 +504,13 @@ func (c *HTTPClient) uploadPhotoMultipart(
 
 	var env apiEnvelope
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return fmt.Errorf("разбор ответа sendPhoto (HTTP %d): %w", resp.StatusCode, err)
+		return fmt.Errorf("разбор ответа editMessageMedia (HTTP %d): %w", resp.StatusCode, err)
 	}
 	if !env.OK {
-		return fmt.Errorf("telegram sendPhoto (%d): %s", env.ErrorCode, env.Description)
+		return fmt.Errorf("telegram editMessageMedia (%d): %s", env.ErrorCode, env.Description)
 	}
 
-	// Сохраняем file_id самого крупного размера фото в кэш.
-	var res sentPhotoResult
+	var res sentMessageResult
 	if err := json.Unmarshal(env.Result, &res); err == nil && len(res.Photo) > 0 {
 		fileID := res.Photo[len(res.Photo)-1].FileID
 		if fileID != "" {
@@ -348,6 +518,25 @@ func (c *HTTPClient) uploadPhotoMultipart(
 		}
 	}
 	return nil
+}
+
+func isMessageNotModifiedError(err error) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "message is not modified")
+}
+
+func isUneditableMessageError(err error) bool {
+	if err == nil {
+		return false
+	}
+	lower := strings.ToLower(err.Error())
+	return strings.Contains(lower, "message to edit not found") ||
+		strings.Contains(lower, "message can't be edited") ||
+		strings.Contains(lower, "there is no media in the message") ||
+		strings.Contains(lower, "message_id_invalid") ||
+		strings.Contains(lower, "chat not found")
 }
 
 func (c *HTTPClient) AnswerCallbackQuery(ctx context.Context, callbackID string, text string) error {

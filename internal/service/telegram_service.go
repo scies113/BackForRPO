@@ -123,11 +123,11 @@ func (s *TelegramService) StartPolling(ctx context.Context) {
 		}
 
 		_ = s.client.SetMyCommands(initCtx, []telegram.BotCommand{
-			{Command: "start", Description: "Главное меню и подписка на АПЛ"},
-			{Command: "upcoming", Description: "Ближайшие матчи АПЛ по уровням"},
+			{Command: "start", Description: "Открыть главное меню АПЛ"},
+			{Command: "upcoming", Description: "Ближайшие матчи АПЛ"},
 			{Command: "history", Description: "История матчей и архив прогнозов"},
-			{Command: "news", Description: "Свежие новости АПЛ (травмы, трансферы)"},
-			{Command: "digest", Description: "Главный дайджест АПЛ сейчас"},
+			{Command: "news", Description: "Свежие новости АПЛ"},
+			{Command: "digest", Description: "Главный дайджест АПЛ"},
 			{Command: "settings", Description: "Фильтр уровней (Level 1 / 2 / 3)"},
 			{Command: "link", Description: "Привязать аккаунт сайта (/link КОД)"},
 		})
@@ -147,13 +147,28 @@ func (s *TelegramService) StartPolling(ctx context.Context) {
 	}
 
 	var offset int64
+	var ackedOffset int64
+	// При graceful shutdown подтверждаем последний обработанный offset в Telegram,
+	// чтобы при следующем старте бота уже выполненные команды не проигрывались повторно.
+	defer func() {
+		if offset <= ackedOffset {
+			return
+		}
+		ackCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if _, err := s.client.GetUpdates(ackCtx, offset, 0); err == nil {
+			ackedOffset = offset
+		}
+	}()
+
 	for {
 		if ctx.Err() != nil {
 			logger.Info("Telegram long polling остановлен")
 			return
 		}
 
-		updates, err := s.client.GetUpdates(ctx, offset, pollSec)
+		reqOffset := offset
+		updates, err := s.client.GetUpdates(ctx, reqOffset, pollSec)
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -166,8 +181,14 @@ func (s *TelegramService) StartPolling(ctx context.Context) {
 			}
 			continue
 		}
+		if reqOffset > ackedOffset {
+			ackedOffset = reqOffset
+		}
 
 		for _, upd := range updates {
+			if ctx.Err() != nil {
+				return
+			}
 			if upd.UpdateID >= offset {
 				offset = upd.UpdateID + 1
 			}
@@ -274,14 +295,14 @@ func (s *TelegramService) ProcessKickoffNotifications(ctx context.Context) (int,
 		}
 
 		caption := s.formatKickoffCaption(m)
-		markup := s.buildSiteAndMenuMarkup("/predict", "⚽ Переходи на сайт")
+		markup := s.buildPushMarkup("/predict", "⚽ Переходи на сайт")
 
 		for _, sub := range subs {
 			alreadySent, err := s.repo.HasNotification(ctx, m.ID, sub.ChatID, model.NotifyMatchKickoff, time.Time{})
 			if err == nil && alreadySent {
 				continue
 			}
-			sendErr := s.client.SendPhoto(ctx, sub.ChatID, "kickoff", caption, markup)
+			_, sendErr := s.client.SendPhoto(ctx, sub.ChatID, "kickoff", caption, markup)
 			s.recordNotification(ctx, m.ID, sub.ChatID, model.NotifyMatchKickoff, sendErr)
 			if sendErr == nil {
 				totalSent++
@@ -500,7 +521,7 @@ func (s *TelegramService) SendPriorityDigest(ctx context.Context, force bool, ac
 
 	caption := s.formatDigestCaption(selected, topLevel)
 	photoSlot := photoSlotForLevel(topLevel)
-	markup := s.buildSiteAndMenuMarkup("/predict", "📊 Открыть прогнозы на сайте")
+	markup := s.buildPushMarkup("/predict", "📊 Открыть прогнозы на сайте")
 	dedupSince := s.now().Add(-12 * time.Hour)
 	primaryMatchID := selected[0].ID
 
@@ -511,7 +532,7 @@ func (s *TelegramService) SendPriorityDigest(ctx context.Context, force bool, ac
 				continue
 			}
 		}
-		err := s.client.SendPhoto(ctx, sub.ChatID, photoSlot, caption, markup)
+		_, err := s.client.SendPhoto(ctx, sub.ChatID, photoSlot, caption, markup)
 		s.recordNotification(ctx, primaryMatchID, sub.ChatID, model.NotifyDailyDigest, err)
 		if err != nil {
 			resp.Failed++
@@ -638,6 +659,17 @@ func (s *TelegramService) HandleUpdate(ctx context.Context, upd telegram.Update)
 }
 
 func (s *TelegramService) handleMessage(ctx context.Context, msg *telegram.Message) {
+	// Работаем только в личных чатах (пустой Type допускается в юнит-тестах).
+	if msg.Chat.Type != "" && msg.Chat.Type != "private" {
+		return
+	}
+
+	text := strings.TrimSpace(msg.Text)
+	if text == "" {
+		// Игнорируем стикеры, фото и сервисные события чата, чтобы не слать фантомное приветствие.
+		return
+	}
+
 	chatID := msg.Chat.ID
 	username := ""
 	firstName := ""
@@ -654,12 +686,6 @@ func (s *TelegramService) handleMessage(ctx context.Context, msg *telegram.Messa
 		IsActive:  true,
 	})
 
-	text := strings.TrimSpace(msg.Text)
-	if text == "" {
-		s.sendWelcome(ctx, chatID, firstName)
-		return
-	}
-
 	fields := strings.Fields(text)
 	cmd := strings.ToLower(fields[0])
 	// Убираем суффикс @bot_username (например /start@footballstatisticsSPO_bot).
@@ -667,80 +693,228 @@ func (s *TelegramService) handleMessage(ctx context.Context, msg *telegram.Messa
 		cmd = cmd[:idx]
 	}
 
+	logger.Info("telegram message", "chat_id", chatID, "cmd", cmd)
+
 	switch cmd {
 	case "/start":
 		if len(fields) > 1 && strings.HasPrefix(fields[1], "link_") {
 			code := strings.TrimPrefix(fields[1], "link_")
-			s.handleLinkCode(ctx, chatID, code)
+			s.renderFreshMenu(ctx, chatID, 0, s.buildLinkCodeScreen(ctx, chatID, code))
 			return
 		}
-		s.sendWelcome(ctx, chatID, firstName)
+		s.renderFreshMenu(ctx, chatID, 0, s.buildWelcomeScreen(firstName))
 	case "/upcoming", "/matches":
-		s.sendUpcomingMatches(ctx, chatID)
+		s.deleteCommandMessage(ctx, chatID, msg.MessageID)
+		s.renderFreshMenu(ctx, chatID, 0, s.buildUpcomingScreen(ctx))
 	case "/history", "/predictions":
-		s.sendHistoryMatches(ctx, chatID)
+		s.deleteCommandMessage(ctx, chatID, msg.MessageID)
+		s.renderFreshMenu(ctx, chatID, 0, s.buildHistoryScreen(ctx))
 	case "/news":
-		s.sendLatestNews(ctx, chatID)
+		s.deleteCommandMessage(ctx, chatID, msg.MessageID)
+		s.renderFreshMenu(ctx, chatID, 0, s.buildLatestNewsScreen(ctx))
 	case "/digest":
-		s.sendPersonalDigest(ctx, chatID)
+		s.deleteCommandMessage(ctx, chatID, msg.MessageID)
+		s.renderFreshMenu(ctx, chatID, 0, s.buildPersonalDigestScreen(ctx))
 	case "/settings":
-		s.sendSettings(ctx, chatID)
+		s.deleteCommandMessage(ctx, chatID, msg.MessageID)
+		s.renderFreshMenu(ctx, chatID, 0, s.buildSettingsScreen(ctx, chatID))
 	case "/link":
+		s.deleteCommandMessage(ctx, chatID, msg.MessageID)
 		if len(fields) < 2 {
-			s.sendLinkHelp(ctx, chatID)
+			s.renderFreshMenu(ctx, chatID, 0, s.buildLinkHelpScreen())
 			return
 		}
-		s.handleLinkCode(ctx, chatID, fields[1])
+		s.renderFreshMenu(ctx, chatID, 0, s.buildLinkCodeScreen(ctx, chatID, fields[1]))
 	default:
-		s.sendWelcome(ctx, chatID, firstName)
+		// В Single-Message UI переносим единственное главное меню вниз, удаляя предыдущее.
+		s.renderFreshMenu(ctx, chatID, 0, s.buildWelcomeScreen(firstName))
 	}
 }
 
 func (s *TelegramService) handleCallback(ctx context.Context, cb *telegram.CallbackQuery) {
-	_ = s.client.AnswerCallbackQuery(ctx, cb.ID, "")
 	if cb.Message == nil {
+		_ = s.client.AnswerCallbackQuery(ctx, cb.ID, "")
 		return
 	}
+	if cb.Message.Chat.Type != "" && cb.Message.Chat.Type != "private" {
+		_ = s.client.AnswerCallbackQuery(ctx, cb.ID, "")
+		return
+	}
+
 	chatID := cb.Message.Chat.ID
+	msgID := cb.Message.MessageID
 	data := strings.TrimSpace(cb.Data)
+	firstName := cb.From.FirstName
+
+	logger.Info("telegram callback", "chat_id", chatID, "message_id", msgID, "data", data)
+
+	_ = s.repo.UpsertSubscriber(ctx, &model.TelegramSubscriber{
+		ChatID:    chatID,
+		Username:  cb.From.Username,
+		FirstName: firstName,
+		MinLevel:  model.MatchLevelRegular,
+		IsActive:  true,
+	})
+
+	// Кнопки с префиксом "push:" приходят из уведомлений/дайджестов:
+	// само уведомление оставляем нетронутым в истории чата, а единое меню открываем ниже.
+	fromPush := strings.HasPrefix(data, "push:")
+	action := data
+	if fromPush {
+		action = "menu:" + strings.TrimPrefix(data, "push:")
+	}
+
+	toast := ""
+	var screen *botScreen
 
 	switch {
-	case data == "menu:home":
-		s.sendWelcome(ctx, chatID, cb.From.FirstName)
-	case data == "menu:upcoming":
-		s.sendUpcomingMatches(ctx, chatID)
-	case data == "menu:history":
-		s.sendHistoryMatches(ctx, chatID)
-	case data == "menu:news":
-		s.sendLatestNews(ctx, chatID)
-	case data == "menu:digest":
-		s.sendPersonalDigest(ctx, chatID)
-	case data == "menu:settings":
-		s.sendSettings(ctx, chatID)
-	case data == "menu:link":
-		s.sendLinkHelp(ctx, chatID)
-	case strings.HasPrefix(data, "hist:"):
-		idStr := strings.TrimPrefix(data, "hist:")
+	case action == "menu:home":
+		sc := s.buildWelcomeScreen(firstName)
+		screen = &sc
+	case action == "menu:upcoming":
+		sc := s.buildUpcomingScreen(ctx)
+		screen = &sc
+	case action == "menu:history":
+		sc := s.buildHistoryScreen(ctx)
+		screen = &sc
+	case action == "menu:news":
+		sc := s.buildLatestNewsScreen(ctx)
+		screen = &sc
+	case action == "menu:digest":
+		sc := s.buildPersonalDigestScreen(ctx)
+		screen = &sc
+	case action == "menu:settings":
+		sc := s.buildSettingsScreen(ctx, chatID)
+		screen = &sc
+	case action == "menu:link":
+		sc := s.buildLinkHelpScreen()
+		screen = &sc
+	case strings.HasPrefix(action, "hist:"):
+		idStr := strings.TrimPrefix(action, "hist:")
 		if id, err := strconv.ParseUint(idStr, 10, 64); err == nil {
-			s.sendHistoryMatchDetail(ctx, chatID, uint(id))
+			sc := s.buildHistoryMatchDetailScreen(ctx, uint(id))
+			screen = &sc
 		}
-	case strings.HasPrefix(data, "set_level:"):
-		lvlStr := strings.TrimPrefix(data, "set_level:")
+	case strings.HasPrefix(action, "set_level:"):
+		lvlStr := strings.TrimPrefix(action, "set_level:")
 		if lvl, err := strconv.Atoi(lvlStr); err == nil && model.IsValidMatchLevel(lvl) {
 			_ = s.repo.UpdateSubscriberMinLevel(ctx, chatID, lvl)
-			s.sendSettings(ctx, chatID)
+			if lvl == model.MatchLevelDerby {
+				toast = "Фильтр обновлён: только Level 3"
+			} else {
+				toast = fmt.Sprintf("Фильтр обновлён: Level %d+", lvl)
+			}
+			sc := s.buildSettingsScreen(ctx, chatID)
+			screen = &sc
 		}
-	case data == "toggle_active":
+	case action == "toggle_active":
 		if sub, err := s.repo.GetSubscriberByChatID(ctx, chatID); err == nil && sub != nil {
-			_ = s.repo.UpdateSubscriberActive(ctx, chatID, !sub.IsActive)
+			nextActive := !sub.IsActive
+			_ = s.repo.UpdateSubscriberActive(ctx, chatID, nextActive)
+			if nextActive {
+				toast = "🔔 Уведомления включены"
+			} else {
+				toast = "🔕 Уведомления на паузе"
+			}
 		}
-		s.sendSettings(ctx, chatID)
+		sc := s.buildSettingsScreen(ctx, chatID)
+		screen = &sc
 	}
+
+	_ = s.client.AnswerCallbackQuery(ctx, cb.ID, toast)
+	if screen == nil {
+		return
+	}
+
+	if fromPush {
+		s.renderFreshMenu(ctx, chatID, 0, *screen)
+		return
+	}
+	s.renderInPlace(ctx, chatID, msgID, *screen)
+}
+
+// ─────────────────────────── Single-Message UI рендеринг ───────────────────────────
+
+type botScreen struct {
+	photoSlot string
+	caption   string
+	markup    *telegram.InlineKeyboardMarkup
+}
+
+// renderInPlace обновляет текущее сообщение-меню на месте без отправки новых сообщений.
+// Если Telegram не позволяет отредактировать сообщение (удалено, старше 48ч, другой тип),
+// безопасно пересоздаёт единое окно меню и сохраняет его message_id.
+func (s *TelegramService) renderInPlace(ctx context.Context, chatID int64, targetMsgID int64, screen botScreen) {
+	if targetMsgID <= 0 {
+		s.renderFreshMenu(ctx, chatID, 0, screen)
+		return
+	}
+
+	if err := s.client.EditMessagePhoto(ctx, chatID, targetMsgID, screen.photoSlot, screen.caption, screen.markup); err == nil {
+		s.syncMenuMessageID(ctx, chatID, targetMsgID)
+		return
+	} else {
+		logger.Warn("не удалось отредактировать меню-сообщение на месте, пересоздаём экран",
+			"chat_id", chatID, "message_id", targetMsgID, "slot", screen.photoSlot, "error", err)
+	}
+
+	s.renderFreshMenu(ctx, chatID, targetMsgID, screen)
+}
+
+// renderFreshMenu отправляет свежее единое меню-окно внизу чата, удаляет предыдущее
+// меню (если было) и сохраняет новый menu_message_id.
+func (s *TelegramService) renderFreshMenu(ctx context.Context, chatID int64, extraOldMsgID int64, screen botScreen) {
+	var prevMenuID int64
+	if s.repo != nil {
+		if sub, err := s.repo.GetSubscriberByChatID(ctx, chatID); err == nil && sub != nil {
+			prevMenuID = sub.MenuMessageID
+		}
+	}
+
+	newID, err := s.client.SendPhoto(ctx, chatID, screen.photoSlot, screen.caption, screen.markup)
+	if err != nil {
+		logger.Warn("ошибка отправки меню-сообщения Telegram",
+			"chat_id", chatID, "slot", screen.photoSlot, "error", err)
+		return
+	}
+
+	if prevMenuID > 0 && prevMenuID != newID {
+		_ = s.client.DeleteMessage(ctx, chatID, prevMenuID)
+	}
+	if extraOldMsgID > 0 && extraOldMsgID != newID && extraOldMsgID != prevMenuID {
+		_ = s.client.DeleteMessage(ctx, chatID, extraOldMsgID)
+	}
+	if newID > 0 && s.repo != nil {
+		_ = s.repo.UpdateSubscriberMenuMessageID(ctx, chatID, newID)
+	}
+}
+
+func (s *TelegramService) syncMenuMessageID(ctx context.Context, chatID int64, currentMsgID int64) {
+	if s.repo == nil || currentMsgID <= 0 {
+		return
+	}
+	sub, err := s.repo.GetSubscriberByChatID(ctx, chatID)
+	if err != nil || sub == nil {
+		return
+	}
+	if sub.MenuMessageID > 0 && sub.MenuMessageID != currentMsgID {
+		_ = s.client.DeleteMessage(ctx, chatID, sub.MenuMessageID)
+	}
+	if sub.MenuMessageID != currentMsgID {
+		_ = s.repo.UpdateSubscriberMenuMessageID(ctx, chatID, currentMsgID)
+	}
+}
+
+func (s *TelegramService) deleteCommandMessage(ctx context.Context, chatID int64, messageID int64) {
+	if messageID <= 0 {
+		return
+	}
+	_ = s.client.DeleteMessage(ctx, chatID, messageID)
 }
 
 // ─────────────────────────── Экраны бота (все с фото + кнопками) ───────────────────────────
 
-func (s *TelegramService) sendWelcome(ctx context.Context, chatID int64, firstName string) {
+func (s *TelegramService) buildWelcomeScreen(firstName string) botScreen {
 	greeting := "Привет"
 	if strings.TrimSpace(firstName) != "" {
 		greeting = "Привет, " + html.EscapeString(firstName)
@@ -757,24 +931,34 @@ func (s *TelegramService) sendWelcome(ctx context.Context, chatID int64, firstNa
 		greeting,
 	)
 
-	_ = s.client.SendPhoto(ctx, chatID, "welcome", caption, s.mainMenuMarkup())
+	return botScreen{
+		photoSlot: "welcome",
+		caption:   caption,
+		markup:    s.mainMenuMarkup(),
+	}
 }
 
-func (s *TelegramService) sendUpcomingMatches(ctx context.Context, chatID int64) {
+func (s *TelegramService) buildUpcomingScreen(ctx context.Context) botScreen {
 	items, _, err := s.matches.List(ctx, repository.MatchQuery{
 		ListOptions:    repository.ListOptions{Limit: 10, Offset: 0},
 		OnlyUpcoming:   true,
 		SortByPriority: true,
 	})
 	if err != nil {
-		_ = s.client.SendMessage(ctx, chatID, "Не удалось загрузить расписание матчей АПЛ. Попробуйте позже.", s.mainMenuMarkup())
-		return
+		return botScreen{
+			photoSlot: "upcoming",
+			caption:   "<b>📅 Ближайшие матчи АПЛ</b>\n\nНе удалось загрузить расписание матчей АПЛ. Попробуйте позже.",
+			markup:    s.backToMenuMarkup(),
+		}
 	}
 
 	if len(items) == 0 {
 		caption := "<b>📅 Ближайшие матчи АПЛ</b>\n\nПока запланированных матчей нет. Как только оператор добавит новое событие на сайте, оно сразу появится здесь!"
-		_ = s.client.SendPhoto(ctx, chatID, "upcoming", caption, s.mainMenuMarkup())
-		return
+		return botScreen{
+			photoSlot: "upcoming",
+			caption:   caption,
+			markup:    s.buildSiteAndMenuMarkup("/predict", "📊 Переходи на сайт"),
+		}
 	}
 
 	var b strings.Builder
@@ -795,24 +979,34 @@ func (s *TelegramService) sendUpcomingMatches(ctx context.Context, chatID int64)
 	}
 	b.WriteString(s.siteHintText("/predict", "Переходи на сайт"))
 
-	_ = s.client.SendPhoto(ctx, chatID, "upcoming", b.String(), s.buildSiteAndMenuMarkup("/predict", "📊 Переходи на сайт"))
+	return botScreen{
+		photoSlot: "upcoming",
+		caption:   b.String(),
+		markup:    s.buildSiteAndMenuMarkup("/predict", "📊 Переходи на сайт"),
+	}
 }
 
-func (s *TelegramService) sendHistoryMatches(ctx context.Context, chatID int64) {
+func (s *TelegramService) buildHistoryScreen(ctx context.Context) botScreen {
 	items, _, err := s.matches.List(ctx, repository.MatchQuery{
 		ListOptions:    repository.ListOptions{Limit: 8, Offset: 0},
 		OnlyFinished:   true,
 		SortByPriority: true,
 	})
 	if err != nil {
-		_ = s.client.SendMessage(ctx, chatID, "Не удалось загрузить историю матчей АПЛ.", s.mainMenuMarkup())
-		return
+		return botScreen{
+			photoSlot: "history",
+			caption:   "<b>📜 История матчей и прогнозов АПЛ</b>\n\nНе удалось загрузить историю матчей АПЛ.",
+			markup:    s.backToMenuMarkup(),
+		}
 	}
 
 	if len(items) == 0 {
 		caption := "<b>📜 История матчей и прогнозов АПЛ</b>\n\nПрошедших матчей пока нет. После завершения ближайших туров здесь появится полный архив событий и прогнозов ИИ."
-		_ = s.client.SendPhoto(ctx, chatID, "history", caption, s.mainMenuMarkup())
-		return
+		return botScreen{
+			photoSlot: "history",
+			caption:   caption,
+			markup:    s.backToMenuMarkup(),
+		}
 	}
 
 	var b strings.Builder
@@ -843,14 +1037,28 @@ func (s *TelegramService) sendHistoryMatches(ctx context.Context, chatID int64) 
 		{Text: "🏠 Главное меню", CallbackData: "menu:home"},
 	})
 
-	_ = s.client.SendPhoto(ctx, chatID, "history", b.String(), &telegram.InlineKeyboardMarkup{InlineKeyboard: rows})
+	return botScreen{
+		photoSlot: "history",
+		caption:   b.String(),
+		markup:    &telegram.InlineKeyboardMarkup{InlineKeyboard: rows},
+	}
 }
 
-func (s *TelegramService) sendHistoryMatchDetail(ctx context.Context, chatID int64, matchID uint) {
+func (s *TelegramService) buildHistoryMatchDetailScreen(ctx context.Context, matchID uint) botScreen {
 	m, err := s.matches.GetByID(ctx, matchID)
 	if err != nil {
-		_ = s.client.SendMessage(ctx, chatID, "Этот матч больше не найден (возможно, он был удалён на сайте).", s.mainMenuMarkup())
-		return
+		return botScreen{
+			photoSlot: "history",
+			caption:   "<b>📜 Карточка матча</b>\n\nЭтот матч больше не найден (возможно, он был удалён на сайте).",
+			markup: &telegram.InlineKeyboardMarkup{
+				InlineKeyboard: [][]telegram.InlineKeyboardButton{
+					{
+						{Text: "⬅️ К истории матчей", CallbackData: "menu:history"},
+						{Text: "🏠 Меню", CallbackData: "menu:home"},
+					},
+				},
+			},
+		}
 	}
 
 	lvl := model.NormalizeMatchLevel(m.ImportanceLevel)
@@ -871,8 +1079,11 @@ func (s *TelegramService) sendHistoryMatchDetail(ctx context.Context, chatID int
 		} else {
 			b.WriteString("⏳ Матч ещё не начался, аналитик готовит прогноз.")
 		}
-		_ = s.client.SendPhoto(ctx, chatID, photoSlotForLevel(lvl), b.String(), s.buildSiteAndMenuMarkup("/predict", "📊 Переходи на сайт"))
-		return
+		return botScreen{
+			photoSlot: photoSlotForLevel(lvl),
+			caption:   b.String(),
+			markup:    s.buildSiteAndMenuMarkup("/predict", "📊 Переходи на сайт"),
+		}
 	}
 
 	// Прошедший матч — показываем полный архивный прогноз прямо в боте!
@@ -901,54 +1112,81 @@ func (s *TelegramService) sendHistoryMatchDetail(ctx context.Context, chatID int
 			},
 		},
 	}
-	_ = s.client.SendPhoto(ctx, chatID, photoSlotForLevel(lvl), b.String(), markup)
+	return botScreen{
+		photoSlot: photoSlotForLevel(lvl),
+		caption:   b.String(),
+		markup:    markup,
+	}
 }
 
-func (s *TelegramService) sendPersonalDigest(ctx context.Context, chatID int64) {
+func (s *TelegramService) buildPersonalDigestScreen(ctx context.Context) botScreen {
 	upcoming, _, err := s.matches.List(ctx, repository.MatchQuery{
 		ListOptions:    repository.ListOptions{Limit: 100, Offset: 0},
 		OnlyUpcoming:   true,
 		SortByPriority: true,
 	})
 	if err != nil {
-		_ = s.client.SendMessage(ctx, chatID, "Не удалось собрать дайджест АПЛ.", s.mainMenuMarkup())
-		return
+		return botScreen{
+			photoSlot: "digest",
+			caption:   "<b>🔥 Дайджест АПЛ</b>\n\nНе удалось собрать дайджест АПЛ. Попробуйте позже.",
+			markup:    s.backToMenuMarkup(),
+		}
 	}
 
 	selected, topLevel := SelectDigestMatches(upcoming, s.now())
 	if len(selected) == 0 {
 		caption := "<b>🔥 Дайджест АПЛ</b>\n\nПредстоящих матчей АПЛ пока нет. Подписка активна — как только появится громкий матч, я сразу напишу!"
-		_ = s.client.SendPhoto(ctx, chatID, "digest", caption, s.mainMenuMarkup())
-		return
+		return botScreen{
+			photoSlot: "digest",
+			caption:   caption,
+			markup:    s.backToMenuMarkup(),
+		}
 	}
 
 	caption := s.formatDigestCaption(selected, topLevel)
-	_ = s.client.SendPhoto(ctx, chatID, photoSlotForLevel(topLevel), caption, s.buildSiteAndMenuMarkup("/predict", "📊 Открыть прогнозы на сайте"))
+	return botScreen{
+		photoSlot: photoSlotForLevel(topLevel),
+		caption:   caption,
+		markup:    s.buildSiteAndMenuMarkup("/predict", "📊 Открыть прогнозы на сайте"),
+	}
 }
 
-func (s *TelegramService) sendLatestNews(ctx context.Context, chatID int64) {
+func (s *TelegramService) buildLatestNewsScreen(ctx context.Context) botScreen {
 	if s.news == nil {
-		_ = s.client.SendPhoto(ctx, chatID, "digest", "Новостной агрегатор АПЛ временно недоступен.", s.mainMenuMarkup())
-		return
+		return botScreen{
+			photoSlot: "digest",
+			caption:   "<b>📰 Новости АПЛ</b>\n\nНовостной агрегатор АПЛ временно недоступен.",
+			markup:    s.backToMenuMarkup(),
+		}
 	}
 
 	items, _, err := s.news.List(ctx, repository.NewsQuery{
 		ListOptions: repository.ListOptions{Limit: 5, Offset: 0},
 	})
 	if err != nil {
-		_ = s.client.SendPhoto(ctx, chatID, "digest", "Не удалось загрузить ленту новостей АПЛ. Попробуйте позже.", s.mainMenuMarkup())
-		return
+		return botScreen{
+			photoSlot: "digest",
+			caption:   "<b>📰 Новости АПЛ</b>\n\nНе удалось загрузить ленту новостей АПЛ. Попробуйте позже.",
+			markup:    s.backToMenuMarkup(),
+		}
 	}
 	if len(items) == 0 {
 		caption := "<b>📰 Новости АПЛ</b>\n\nСвежих публикаций пока нет — фоновый RSS-агрегатор скоро обновит ленту.\n\n" +
 			s.siteHintText("/news", "Переходи на сайт")
-		_ = s.client.SendPhoto(ctx, chatID, "digest", caption, s.buildSiteAndMenuMarkup("/news", "📰 Открыть новости АПЛ"))
-		return
+		return botScreen{
+			photoSlot: "digest",
+			caption:   caption,
+			markup:    s.buildSiteAndMenuMarkup("/news", "📰 Открыть новости АПЛ"),
+		}
 	}
 
 	caption := s.formatNewsListCaption("📰 Свежие новости АПЛ", items, len(items))
 	markup := s.buildSiteAndMenuMarkup("/news", "📰 Все новости на сайте")
-	_ = s.client.SendPhoto(ctx, chatID, "digest", caption, markup)
+	return botScreen{
+		photoSlot: "digest",
+		caption:   caption,
+		markup:    markup,
+	}
 }
 
 func (s *TelegramService) broadcastNewsBatch(ctx context.Context, items []model.News) (int, error) {
@@ -970,11 +1208,11 @@ func (s *TelegramService) broadcastNewsBatch(ctx context.Context, items []model.
 		heading = "🚨 Важные новости АПЛ (травмы / трансферы)"
 	}
 	caption := s.formatNewsListCaption(heading, selected, len(items))
-	markup := s.buildSiteAndMenuMarkup("/news", "📰 Читать полную ленту на сайте")
+	markup := s.buildPushMarkup("/news", "📰 Читать полную ленту на сайте")
 
 	sent := 0
 	for _, sub := range subs {
-		if err := s.client.SendPhoto(ctx, sub.ChatID, "digest", caption, markup); err == nil {
+		if _, err := s.client.SendPhoto(ctx, sub.ChatID, "digest", caption, markup); err == nil {
 			sent++
 		}
 	}
@@ -1067,7 +1305,7 @@ func newsTagEmoji(n model.News) string {
 	return "📰"
 }
 
-func (s *TelegramService) sendSettings(ctx context.Context, chatID int64) {
+func (s *TelegramService) buildSettingsScreen(ctx context.Context, chatID int64) botScreen {
 	sub, err := s.repo.GetSubscriberByChatID(ctx, chatID)
 	minLevel := model.MatchLevelRegular
 	isActive := true
@@ -1115,10 +1353,14 @@ func (s *TelegramService) sendSettings(ctx context.Context, chatID int64) {
 		},
 	}
 
-	_ = s.client.SendPhoto(ctx, chatID, "settings", caption, markup)
+	return botScreen{
+		photoSlot: "settings",
+		caption:   caption,
+		markup:    markup,
+	}
 }
 
-func (s *TelegramService) sendLinkHelp(ctx context.Context, chatID int64) {
+func (s *TelegramService) buildLinkHelpScreen() botScreen {
 	caption := fmt.Sprintf(
 		"<b>🔗 Привязка аккаунта FootballStatistics</b>\n\n"+
 			"1. Откройте %s.\n"+
@@ -1126,21 +1368,38 @@ func (s *TelegramService) sendLinkHelp(ctx context.Context, chatID int64) {
 			"3. Отправьте сюда команду <code>/link ВАШ_КОД</code> (или просто перейдите по ссылке с сайта).",
 		s.inlineLinkHTML("/dashboard", "панель управления на сайте"),
 	)
-	_ = s.client.SendPhoto(ctx, chatID, "settings", caption, s.mainMenuMarkup())
+	return botScreen{
+		photoSlot: "settings",
+		caption:   caption,
+		markup: &telegram.InlineKeyboardMarkup{
+			InlineKeyboard: [][]telegram.InlineKeyboardButton{
+				{
+					{Text: "⚙️ Настройки", CallbackData: "menu:settings"},
+					{Text: "🏠 Главное меню", CallbackData: "menu:home"},
+				},
+			},
+		},
+	}
 }
 
-func (s *TelegramService) handleLinkCode(ctx context.Context, chatID int64, rawCode string) {
+func (s *TelegramService) buildLinkCodeScreen(ctx context.Context, chatID int64, rawCode string) botScreen {
 	code := strings.ToUpper(strings.TrimSpace(rawCode))
 	tok, err := s.repo.ConsumeLinkToken(ctx, code, s.now())
 	if err != nil {
 		msg := "❌ Код привязки не найден, уже использован или истёк. Сгенерируйте новый код в панели управления на сайте."
-		_ = s.client.SendPhoto(ctx, chatID, "settings", msg, s.mainMenuMarkup())
-		return
+		return botScreen{
+			photoSlot: "settings",
+			caption:   msg,
+			markup:    s.mainMenuMarkup(),
+		}
 	}
 
 	if err := s.repo.LinkSubscriberToUser(ctx, chatID, tok.UserID); err != nil {
-		_ = s.client.SendMessage(ctx, chatID, "Не удалось привязать аккаунт. Попробуйте снова.", s.mainMenuMarkup())
-		return
+		return botScreen{
+			photoSlot: "settings",
+			caption:   "Не удалось привязать аккаунт. Попробуйте снова.",
+			markup:    s.mainMenuMarkup(),
+		}
 	}
 
 	if s.audit != nil {
@@ -1155,7 +1414,11 @@ func (s *TelegramService) handleLinkCode(ctx context.Context, chatID int64, rawC
 	}
 
 	caption := "✅ <b>Аккаунт FootballStatistics успешно привязан!</b>\n\nТеперь ваши настройки уведомлений АПЛ синхронизированы с профилем на сайте."
-	_ = s.client.SendPhoto(ctx, chatID, "welcome", caption, s.mainMenuMarkup())
+	return botScreen{
+		photoSlot: "welcome",
+		caption:   caption,
+		markup:    s.mainMenuMarkup(),
+	}
 }
 
 // ─────────────────────────── Массовые рассылки ───────────────────────────
@@ -1185,7 +1448,7 @@ func (s *TelegramService) broadcastMatchAnnouncement(
 
 	caption := s.formatMatchAnnouncementCaption(match)
 	photoSlot := photoSlotForLevel(lvl)
-	markup := s.buildSiteAndMenuMarkup("/predict", "📊 Перейти к матчу на сайте")
+	markup := s.buildPushMarkup("/predict", "📊 Перейти к матчу на сайте")
 
 	for _, sub := range subs {
 		if !force {
@@ -1194,7 +1457,7 @@ func (s *TelegramService) broadcastMatchAnnouncement(
 				continue
 			}
 		}
-		err := s.client.SendPhoto(ctx, sub.ChatID, photoSlot, caption, markup)
+		_, err := s.client.SendPhoto(ctx, sub.ChatID, photoSlot, caption, markup)
 		s.recordNotification(ctx, match.ID, sub.ChatID, eventType, err)
 		if err != nil {
 			resp.Failed++
@@ -1230,14 +1493,14 @@ func (s *TelegramService) broadcastPredictionReady(
 	}
 
 	caption := s.formatPredictionReadyCaption(match, prediction)
-	markup := s.buildSiteAndMenuMarkup("/predict", "📊 Смотреть прогноз на сайте")
+	markup := s.buildPushMarkup("/predict", "📊 Смотреть прогноз на сайте")
 
 	for _, sub := range subs {
 		alreadySent, err := s.repo.HasNotification(ctx, match.ID, sub.ChatID, model.NotifyPredictionReady, time.Time{})
 		if err == nil && alreadySent {
 			continue
 		}
-		err = s.client.SendPhoto(ctx, sub.ChatID, "prediction_ready", caption, markup)
+		_, err = s.client.SendPhoto(ctx, sub.ChatID, "prediction_ready", caption, markup)
 		s.recordNotification(ctx, match.ID, sub.ChatID, model.NotifyPredictionReady, err)
 		if err != nil {
 			resp.Failed++
@@ -1378,6 +1641,14 @@ func (s *TelegramService) mainMenuMarkup() *telegram.InlineKeyboardMarkup {
 	}
 }
 
+func (s *TelegramService) backToMenuMarkup() *telegram.InlineKeyboardMarkup {
+	return &telegram.InlineKeyboardMarkup{
+		InlineKeyboard: [][]telegram.InlineKeyboardButton{
+			{{Text: "🏠 Главное меню", CallbackData: "menu:home"}},
+		},
+	}
+}
+
 func (s *TelegramService) buildSiteAndMenuMarkup(path string, siteButtonText string) *telegram.InlineKeyboardMarkup {
 	rows := make([][]telegram.InlineKeyboardButton, 0, 3)
 	if publicURL := s.publicButtonURL(path); publicURL != "" {
@@ -1393,6 +1664,29 @@ func (s *TelegramService) buildSiteAndMenuMarkup(path string, siteButtonText str
 		[]telegram.InlineKeyboardButton{
 			{Text: "⚙️ Фильтр уровней", CallbackData: "menu:settings"},
 			{Text: "🏠 Меню", CallbackData: "menu:home"},
+		},
+	)
+	return &telegram.InlineKeyboardMarkup{InlineKeyboard: rows}
+}
+
+// buildPushMarkup формирует кнопки под push-уведомлениями и дайджестами.
+// Префикс "push:" гарантирует, что нажатие откроет единое меню-окно ниже,
+// оставив само уведомление о событии или прогнозе нетронутым в истории чата.
+func (s *TelegramService) buildPushMarkup(path string, siteButtonText string) *telegram.InlineKeyboardMarkup {
+	rows := make([][]telegram.InlineKeyboardButton, 0, 3)
+	if publicURL := s.publicButtonURL(path); publicURL != "" {
+		rows = append(rows, []telegram.InlineKeyboardButton{
+			{Text: siteButtonText, URL: publicURL},
+		})
+	}
+	rows = append(rows,
+		[]telegram.InlineKeyboardButton{
+			{Text: "📅 Ближайшие матчи", CallbackData: "push:upcoming"},
+			{Text: "📜 История", CallbackData: "push:history"},
+		},
+		[]telegram.InlineKeyboardButton{
+			{Text: "⚙️ Фильтр уровней", CallbackData: "push:settings"},
+			{Text: "🏠 Меню", CallbackData: "push:home"},
 		},
 	)
 	return &telegram.InlineKeyboardMarkup{InlineKeyboard: rows}

@@ -478,3 +478,47 @@ func TestNewsRepository(t *testing.T) {
 		}
 	})
 }
+
+func TestTelegramRepository_SingleMessageUI(t *testing.T) {
+	db := testDB(t)
+	repo := NewTelegramRepository(db)
+
+	inTx(t, db, func(ctx context.Context) {
+		chatID := time.Now().UnixNano()
+		if err := repo.UpsertSubscriber(ctx, &model.TelegramSubscriber{
+			ChatID:    chatID,
+			Username:  "single_ui_user",
+			FirstName: "Тест",
+			MinLevel:  1,
+			IsActive:  true,
+		}); err != nil {
+			t.Fatalf("UpsertSubscriber create: %v", err)
+		}
+
+		if err := repo.UpdateSubscriberMenuMessageID(ctx, chatID, 4242); err != nil {
+			t.Fatalf("UpdateSubscriberMenuMessageID: %v", err)
+		}
+		if err := repo.UpdateSubscriberActive(ctx, chatID, false); err != nil {
+			t.Fatalf("UpdateSubscriberActive(false): %v", err)
+		}
+
+		// Повторный Upsert обновляет профиль, но не сбрасывает паузу (is_active=false) и menu_message_id.
+		if err := repo.UpsertSubscriber(ctx, &model.TelegramSubscriber{
+			ChatID:    chatID,
+			Username:  "single_ui_user_v2",
+			FirstName: "Тест2",
+			MinLevel:  1,
+			IsActive:  true,
+		}); err != nil {
+			t.Fatalf("UpsertSubscriber update: %v", err)
+		}
+
+		sub, err := repo.GetSubscriberByChatID(ctx, chatID)
+		if err != nil {
+			t.Fatalf("GetSubscriberByChatID: %v", err)
+		}
+		if sub.MenuMessageID != 4242 || sub.IsActive || sub.Username != "single_ui_user_v2" {
+			t.Fatalf("неожиданное состояние подписчика: %+v", sub)
+		}
+	})
+}

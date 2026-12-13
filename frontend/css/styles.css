@@ -93,29 +93,6 @@ ul{list-style:none}
 .stat-label{color:var(--text3);font-size:.9rem}
 .hero-visual{position:relative;height:500px;display:flex;align-items:center;justify-content:center}
 
-/* ─── Floating Cards (Techno Sport Style) ─── */
-.floating-card{
-    position:absolute;
-    background:#0d0d0d;
-    padding:16px 24px;
-    display:flex;
-    align-items:center;
-    gap:12px;
-    font-weight:600;
-    font-size:.9rem;
-    border:1px solid rgba(0,230,118,.12);
-    border-left:3px solid var(--primary);
-    clip-path:polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
-    box-shadow:0 0 20px rgba(0,230,118,.06);
-    animation:float 4s ease-in-out infinite;
-    letter-spacing:.5px;
-    text-transform:uppercase;
-}
-.floating-card i{font-size:1.2rem;color:var(--primary)}
-.floating-card span{color:var(--text2);font-size:.8rem}
-.fc1{top:20%;left:10%}.fc2{top:50%;right:10%;animation-delay:.5s}.fc3{bottom:20%;left:20%;animation-delay:1s}
-@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
-
 /* ─── Section Divider ─── */
 .section-divider {
     width: 100%;

@@ -19,7 +19,8 @@ func NewTelegramRepository(db *gorm.DB) TelegramRepository {
 	return &telegramRepository{db: db}
 }
 
-// UpsertSubscriber регистрирует нового подписчика или реактивирует существующего.
+// UpsertSubscriber регистрирует нового подписчика или обновляет профиль существующего,
+// не сбрасывая пользовательские настройки фильтра и паузы уведомлений.
 func (r *telegramRepository) UpsertSubscriber(ctx context.Context, sub *model.TelegramSubscriber) error {
 	if sub.MinLevel == 0 {
 		sub.MinLevel = model.MatchLevelRegular
@@ -29,7 +30,6 @@ func (r *telegramRepository) UpsertSubscriber(ctx context.Context, sub *model.Te
 		DoUpdates: clause.Assignments(map[string]any{
 			"username":   sub.Username,
 			"first_name": sub.FirstName,
-			"is_active":  true,
 			"updated_at": time.Now(),
 		}),
 	}).Create(sub).Error)
@@ -99,6 +99,23 @@ func (r *telegramRepository) UpdateSubscriberActive(ctx context.Context, chatID 
 		Updates(map[string]any{
 			"is_active":  active,
 			"updated_at": time.Now(),
+		})
+	if res.Error != nil {
+		return mapError(res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *telegramRepository) UpdateSubscriberMenuMessageID(ctx context.Context, chatID int64, messageID int64) error {
+	res := Conn(ctx, r.db).
+		Model(&model.TelegramSubscriber{}).
+		Where("chat_id = ?", chatID).
+		Updates(map[string]any{
+			"menu_message_id": messageID,
+			"updated_at":      time.Now(),
 		})
 	if res.Error != nil {
 		return mapError(res.Error)

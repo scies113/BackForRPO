@@ -48,15 +48,16 @@ func MatchLevelEmoji(level int) string {
 
 // TelegramSubscriber — подписчик Telegram-бота FootballStatistics (АПЛ).
 type TelegramSubscriber struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	ChatID    int64     `gorm:"uniqueIndex;not null" json:"chat_id"`
-	Username  string    `gorm:"type:varchar(100);not null;default:''" json:"username"`
-	FirstName string    `gorm:"type:varchar(100);not null;default:''" json:"first_name"`
-	UserID    *uint     `gorm:"index" json:"user_id,omitempty"`
-	MinLevel  int       `gorm:"not null;default:1" json:"min_level"`
-	IsActive  bool      `gorm:"not null;default:true" json:"is_active"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID            uint      `gorm:"primaryKey" json:"id"`
+	ChatID        int64     `gorm:"uniqueIndex;not null" json:"chat_id"`
+	Username      string    `gorm:"type:varchar(100);not null;default:''" json:"username"`
+	FirstName     string    `gorm:"type:varchar(100);not null;default:''" json:"first_name"`
+	UserID        *uint     `gorm:"index" json:"user_id,omitempty"`
+	MinLevel      int       `gorm:"not null;default:1" json:"min_level"`
+	IsActive      bool      `gorm:"not null;default:true" json:"is_active"`
+	MenuMessageID int64     `gorm:"not null;default:0" json:"menu_message_id"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // TelegramLinkToken — одноразовый код привязки аккаунта сайта к Telegram.

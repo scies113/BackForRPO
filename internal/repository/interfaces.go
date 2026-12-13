@@ -90,6 +90,7 @@ type TelegramRepository interface {
 	CountActiveSubscribers(ctx context.Context) (int64, error)
 	UpdateSubscriberMinLevel(ctx context.Context, chatID int64, minLevel int) error
 	UpdateSubscriberActive(ctx context.Context, chatID int64, active bool) error
+	UpdateSubscriberMenuMessageID(ctx context.Context, chatID int64, messageID int64) error
 	LinkSubscriberToUser(ctx context.Context, chatID int64, userID uint) error
 
 	CreateLinkToken(ctx context.Context, token *model.TelegramLinkToken) error
