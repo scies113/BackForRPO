@@ -79,6 +79,16 @@ func fieldName(field string) string {
 		return "стартовый состав хозяев"
 	case "AwayXI":
 		return "стартовый состав гостей"
+	case "Title":
+		return "заголовок"
+	case "Summary":
+		return "краткое содержание"
+	case "Source":
+		return "источник"
+	case "URL":
+		return "ссылка"
+	case "ImageURL":
+		return "ссылка на изображение"
 	default:
 		return field
 	}

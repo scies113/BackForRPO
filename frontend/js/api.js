@@ -96,6 +96,53 @@ const API = {
         return this._get('/audit' + buildQuery(params));
     },
 
+    // ─────── Новости АПЛ ───────
+    async getNews(params = {}) {
+        return this._get('/news' + buildQuery(params));
+    },
+
+    async getNewsById(id) {
+        return this._get(`/news/${id}`);
+    },
+
+    async getMatchNews(matchId, params = {}) {
+        return this._get(`/matches/${matchId}/news` + buildQuery(params));
+    },
+
+    async createNews(data) {
+        return this._post('/news', data);
+    },
+
+    async pinNews(id, isPinned) {
+        const body = typeof isPinned === 'boolean' ? { is_pinned: isPinned } : undefined;
+        return this._patch(`/news/${id}/pin`, body);
+    },
+
+    async deleteNews(id) {
+        return this._delete(`/news/${id}`);
+    },
+
+    async syncNews() {
+        return this._post('/news/sync');
+    },
+
+    // ─────── Telegram-бот (АПЛ) ───────
+    async getTelegramStatus() {
+        return this._get('/telegram/status');
+    },
+
+    async createTelegramLinkToken() {
+        return this._post('/telegram/link-token');
+    },
+
+    async sendTelegramDigest(force = true) {
+        return this._post('/telegram/digest', { force });
+    },
+
+    async announceMatchInTelegram(matchId) {
+        return this._post(`/telegram/announce/${matchId}`);
+    },
+
     // ─────── Внутренние методы ───────
     async _get(path) {
         return this._request('GET', path);
@@ -107,6 +154,10 @@ const API = {
 
     async _put(path, body) {
         return this._request('PUT', path, body);
+    },
+
+    async _patch(path, body) {
+        return this._request('PATCH', path, body);
     },
 
     async _delete(path) {

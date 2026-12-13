@@ -19,6 +19,7 @@ type PredictService struct {
 	audit       *AuditService
 	tx          repository.TxManager
 	client      ml.Client
+	notifier    MatchEventNotifier
 }
 
 // NewPredictService создаёт сервис прогнозов.
@@ -36,6 +37,11 @@ func NewPredictService(
 		tx:          tx,
 		client:      client,
 	}
+}
+
+// SetNotifier подключает обработчик событий готовности прогноза (Telegram).
+func (s *PredictService) SetNotifier(n MatchEventNotifier) {
+	s.notifier = n
 }
 
 // Get возвращает прогноз для матча.
@@ -82,6 +88,7 @@ func (s *PredictService) Get(ctx context.Context, matchID uint, actor dto.Actor)
 		ModelVersion: probs.ModelVersion,
 	}
 
+	createdNew := true
 	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := s.predictions.Upsert(ctx, prediction); err != nil {
 			if stderrors.Is(err, repository.ErrDuplicate) {
@@ -90,6 +97,7 @@ func (s *PredictService) Get(ctx context.Context, matchID uint, actor dto.Actor)
 					return getErr
 				}
 				prediction = existing
+				createdNew = false
 				return nil
 			}
 			return err
@@ -104,6 +112,10 @@ func (s *PredictService) Get(ctx context.Context, matchID uint, actor dto.Actor)
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	if createdNew && s.notifier != nil {
+		s.notifier.OnPredictionReady(match, prediction)
 	}
 
 	return prediction, nil

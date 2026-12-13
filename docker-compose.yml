@@ -79,6 +79,26 @@ services:
       ML_API_KEY: ${ML_API_KEY:-dev-ml-api-key-local}
       ML_TIMEOUT: 8s
       ML_RETRIES: 2
+      # Telegram-бот АПЛ (приоритетные уровни 1..3, дайджест, фото-обложки).
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-footballstatisticsSPO_bot}
+      TELEGRAM_API_BASE_URL: ${TELEGRAM_API_BASE_URL:-https://api.telegram.org}
+      TELEGRAM_PROXY_URL: ${TELEGRAM_PROXY_URL:-}
+      TELEGRAM_PUBLIC_WEB_URL: ${TELEGRAM_PUBLIC_WEB_URL:-http://localhost:8080}
+      TELEGRAM_PHOTOS_DIR: /root/frontend/foto/telegram
+      TELEGRAM_TIMEOUT: ${TELEGRAM_TIMEOUT:-20s}
+      TELEGRAM_POLL_TIMEOUT: ${TELEGRAM_POLL_TIMEOUT:-25s}
+      TELEGRAM_DIGEST_INTERVAL: ${TELEGRAM_DIGEST_INTERVAL:-}
+      TELEGRAM_KICKOFF_LEAD: ${TELEGRAM_KICKOFF_LEAD:-15m}
+      TELEGRAM_KICKOFF_CHECK_INTERVAL: ${TELEGRAM_KICKOFF_CHECK_INTERVAL:-30s}
+      # Новостной агрегатор АПЛ (фоновый RSS-воркер).
+      NEWS_RSS_FEEDS: ${NEWS_RSS_FEEDS:-https://www.championat.com/rss/news/football/,https://www.sports.ru/rss/rubric.xml?s=208,https://feeds.bbci.co.uk/sport/football/rss.xml}
+      NEWS_SYNC_INTERVAL: ${NEWS_SYNC_INTERVAL:-15m}
+      NEWS_FETCH_TIMEOUT: ${NEWS_FETCH_TIMEOUT:-10s}
+    volumes:
+      # Пробрасываем папку фото напрямую: можно менять обложки без пересборки образа!
+      - ./frontend/foto/telegram:/root/frontend/foto/telegram:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
       interval: 10s

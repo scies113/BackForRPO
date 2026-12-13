@@ -61,8 +61,8 @@ func testDB(t *testing.T) *gorm.DB {
 		Version int
 		Dirty   bool
 	}
-	if err := db.Raw("SELECT version, dirty FROM schema_migrations").Scan(&schema).Error; err != nil || schema.Version < 9 || schema.Dirty {
-		t.Fatalf("нужна чистая схема версии >= 9 из миграций (version=%d, dirty=%v, error=%v)", schema.Version, schema.Dirty, err)
+	if err := db.Raw("SELECT version, dirty FROM schema_migrations").Scan(&schema).Error; err != nil || schema.Version < 10 || schema.Dirty {
+		t.Fatalf("нужна чистая схема версии >= 10 из миграций (version=%d, dirty=%v, error=%v)", schema.Version, schema.Dirty, err)
 	}
 	return db
 }
@@ -387,6 +387,94 @@ func TestSessionRepository(t *testing.T) {
 
 		if err := sessions.RevokeAllForUser(ctx, user.ID, time.Now()); err != nil {
 			t.Fatalf("RevokeAllForUser: %v", err)
+		}
+	})
+}
+
+func TestNewsRepository(t *testing.T) {
+	db := testDB(t)
+	repo := NewNewsRepository(db)
+
+	inTx(t, db, func(ctx context.Context) {
+		u1 := "https://integration.local/news-1-" + time.Now().Format("150405.000000")
+		u2 := "https://integration.local/news-2-" + time.Now().Format("150405.000000")
+		now := time.Now().UTC().Truncate(time.Second)
+
+		batch := []model.News{
+			{
+				Title:       "Травма Сака в Арсенале",
+				Summary:     "Вингер пропустит тренировку",
+				URL:         &u1,
+				Source:      "Чемпионат",
+				PublishedAt: now.Add(-2 * time.Hour),
+				Teams:       model.StringSlice{"Arsenal"},
+				Tags:        model.StringSlice{"injury"},
+				IsPinned:    false,
+			},
+			{
+				Title:       "Челси готовит трансфер",
+				Summary:     "Клуб ищет защитника",
+				URL:         &u2,
+				Source:      "Sports.ru",
+				PublishedAt: now.Add(-time.Hour),
+				Teams:       model.StringSlice{"Chelsea"},
+				Tags:        model.StringSlice{"transfer"},
+				IsPinned:    false,
+			},
+		}
+
+		inserted, err := repo.CreateBatchIgnoreConflict(ctx, batch)
+		if err != nil {
+			t.Fatalf("CreateBatchIgnoreConflict: %v", err)
+		}
+		if len(inserted) != 2 {
+			t.Fatalf("ожидалось 2 вставленные новости, получено %d", len(inserted))
+		}
+
+		// Повторная вставка с теми же URL не создаёт дубликатов.
+		insertedAgain, err := repo.CreateBatchIgnoreConflict(ctx, batch)
+		if err != nil {
+			t.Fatalf("CreateBatchIgnoreConflict повторно: %v", err)
+		}
+		if len(insertedAgain) != 0 {
+			t.Errorf("ожидалось 0 новых при конфликте URL, получено %d", len(insertedAgain))
+		}
+
+		// Закрепляем более старую новость и проверяем, что она идёт первой.
+		pinned, err := repo.SetPinned(ctx, inserted[0].ID, true)
+		if err != nil || !pinned.IsPinned {
+			t.Fatalf("SetPinned(true): err=%v item=%+v", err, pinned)
+		}
+
+		items, total, err := repo.List(ctx, NewsQuery{
+			Team:        "Arsenal",
+			Tag:         "injury",
+			Search:      "Сака",
+			ListOptions: ListOptions{Limit: 10},
+		})
+		if err != nil || total < 1 || len(items) < 1 || items[0].ID != inserted[0].ID {
+			t.Fatalf("List с фильтрами не нашёл новость: total=%d items=%+v err=%v", total, items, err)
+		}
+
+		byTeams, err := repo.ListByTeams(ctx, []string{"Arsenal", "Chelsea"}, 10)
+		if err != nil || len(byTeams) < 2 {
+			t.Fatalf("ListByTeams: len=%d err=%v", len(byTeams), err)
+		}
+		if byTeams[0].ID != inserted[0].ID {
+			t.Errorf("закреплённая новость должна идти первой, получено ID=%d", byTeams[0].ID)
+		}
+
+		// Открепляем (is_pinned=false должен записаться явно).
+		unpinned, err := repo.SetPinned(ctx, inserted[0].ID, false)
+		if err != nil || unpinned.IsPinned {
+			t.Fatalf("SetPinned(false) не сбросил флаг: err=%v item=%+v", err, unpinned)
+		}
+
+		if err := repo.Delete(ctx, inserted[0].ID); err != nil {
+			t.Fatalf("Delete: %v", err)
+		}
+		if _, err := repo.GetByID(ctx, inserted[0].ID); !stderrors.Is(err, ErrNotFound) {
+			t.Errorf("после Delete ожидалась ErrNotFound, получено %v", err)
 		}
 	})
 }

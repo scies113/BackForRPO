@@ -99,6 +99,56 @@ func (s *stubAudit) RecordAccessDenied(ctx context.Context, actor dto.Actor, pat
 	s.denied++
 }
 
+type stubNews struct{}
+
+func (stubNews) List(_ context.Context, f dto.NewsFilter) (dto.NewsListResponse, error) {
+	return dto.NewsListResponse{
+		Data:       []dto.NewsResponse{{ID: 1, Title: "Новость АПЛ", Summary: "Сводка", Source: "Чемпионат"}},
+		Pagination: dto.Pagination{Page: f.Page, Limit: f.Limit, Total: 1, TotalPages: 1},
+	}, nil
+}
+func (stubNews) Get(_ context.Context, id uint) (*model.News, error) {
+	if id == 404 {
+		return nil, apperrors.ErrNewsNotFound
+	}
+	return &model.News{ID: id, Title: "Новость АПЛ", Summary: "Сводка", Source: "Чемпионат"}, nil
+}
+func (stubNews) ListForMatch(_ context.Context, matchID uint, limit int) ([]model.News, error) {
+	if matchID == 404 {
+		return nil, apperrors.ErrMatchNotFound
+	}
+	return []model.News{{ID: 1, Title: "Новости команд", Summary: "Сводка", Source: "Sports.ru"}}, nil
+}
+func (stubNews) CreateManual(_ context.Context, req dto.CreateNewsRequest, _ dto.Actor) (*model.News, error) {
+	return &model.News{ID: 10, Title: req.Title, Summary: req.Summary, Source: "Редакция", IsManual: true}, nil
+}
+func (stubNews) SetPin(_ context.Context, id uint, pinned *bool, _ dto.Actor) (*model.News, error) {
+	state := true
+	if pinned != nil {
+		state = *pinned
+	}
+	return &model.News{ID: id, Title: "Новость", Summary: "Сводка", Source: "Редакция", IsPinned: state}, nil
+}
+func (stubNews) Delete(_ context.Context, id uint, _ dto.Actor) error { return nil }
+func (stubNews) SyncNow(_ context.Context, _ dto.Actor) (dto.NewsSyncResponse, []model.News, error) {
+	return dto.NewsSyncResponse{Added: 2, Checked: 5}, nil, nil
+}
+
+type stubTelegram struct{}
+
+func (stubTelegram) Status(_ context.Context, _ dto.Actor) (dto.TelegramStatusResponse, error) {
+	return dto.TelegramStatusResponse{Enabled: true, BotUsername: "footballstatisticsSPO_bot"}, nil
+}
+func (stubTelegram) CreateLinkToken(_ context.Context, _ dto.Actor) (dto.TelegramLinkTokenResponse, error) {
+	return dto.TelegramLinkTokenResponse{Token: "ABCD1234", BotUsername: "footballstatisticsSPO_bot"}, nil
+}
+func (stubTelegram) SendPriorityDigest(_ context.Context, _ bool, _ dto.Actor) (dto.TelegramBroadcastResponse, error) {
+	return dto.TelegramBroadcastResponse{SelectedLevel: 3, MatchesIncluded: 1, Sent: 2}, nil
+}
+func (stubTelegram) AnnounceMatch(_ context.Context, _ uint, _ dto.Actor) (dto.TelegramBroadcastResponse, error) {
+	return dto.TelegramBroadcastResponse{SelectedLevel: 3, MatchesIncluded: 1, Sent: 2}, nil
+}
+
 type stubAuthenticator struct{}
 
 func (stubAuthenticator) Authenticate(ctx context.Context, raw string) (dto.AuthResult, error) {
@@ -109,6 +159,8 @@ func (stubAuthenticator) Authenticate(ctx context.Context, raw string) (dto.Auth
 		return dto.AuthResult{Actor: dto.Actor{ID: 2, Username: "fan", Role: "user"}, TokenID: "s2"}, nil
 	case "analyst-token":
 		return dto.AuthResult{Actor: dto.Actor{ID: 3, Username: "analyst", Role: "analyst"}, TokenID: "s3"}, nil
+	case "operator-token":
+		return dto.AuthResult{Actor: dto.Actor{ID: 4, Username: "operator", Role: "operator"}, TokenID: "s4"}, nil
 	default:
 		return dto.AuthResult{}, apperrors.ErrTokenInvalid
 	}
@@ -136,6 +188,8 @@ func newTestRouter(t *testing.T, cfg *config.Config, audit *stubAudit) http.Hand
 		Predict:       stubPredict{},
 		Analysis:      stubPredictionAnalysis{},
 		Audit:         audit,
+		News:          stubNews{},
+		Telegram:      stubTelegram{},
 		Authenticator: stubAuthenticator{},
 		Denier:        audit,
 		Ready:         func() error { return nil },
@@ -392,5 +446,86 @@ func TestRouter_CORS(t *testing.T) {
 
 	if w2.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Error("посторонний origin не должен получать заголовок CORS")
+	}
+}
+
+func TestRouter_NewsRBAC(t *testing.T) {
+	validNote := `{"title":"Заметка по Арсеналу","summary":"Сака вернулся к тренировкам перед туром АПЛ"}`
+
+	cases := []struct {
+		name     string
+		method   string
+		path     string
+		token    string
+		body     string
+		wantCode int
+		wantDeny bool
+	}{
+		{"без токена список новостей закрыт", http.MethodGet, "/api/news", "", "", http.StatusUnauthorized, false},
+		{"user может читать список новостей", http.MethodGet, "/api/news", "user-token", "", http.StatusOK, false},
+		{"user может читать одну новость", http.MethodGet, "/api/news/1", "user-token", "", http.StatusOK, false},
+		{"user может читать новости матча", http.MethodGet, "/api/matches/1/news", "user-token", "", http.StatusOK, false},
+
+		{"user получает 403 на POST /api/news", http.MethodPost, "/api/news", "user-token", validNote, http.StatusForbidden, true},
+		{"user получает 403 на PATCH /api/news/:id/pin", http.MethodPatch, "/api/news/1/pin", "user-token", "", http.StatusForbidden, true},
+		{"user получает 403 на DELETE /api/news/:id", http.MethodDelete, "/api/news/1", "user-token", "", http.StatusForbidden, true},
+		{"user получает 403 на POST /api/news/sync", http.MethodPost, "/api/news/sync", "user-token", "", http.StatusForbidden, true},
+
+		{"analyst может создавать заметку", http.MethodPost, "/api/news", "analyst-token", validNote, http.StatusCreated, false},
+		{"analyst может закреплять новость", http.MethodPatch, "/api/news/1/pin", "analyst-token", "", http.StatusOK, false},
+		{"analyst получает 403 на DELETE /api/news/:id", http.MethodDelete, "/api/news/1", "analyst-token", "", http.StatusForbidden, true},
+		{"analyst получает 403 на POST /api/news/sync", http.MethodPost, "/api/news/sync", "analyst-token", "", http.StatusForbidden, true},
+
+		{"operator может удалять новость", http.MethodDelete, "/api/news/1", "operator-token", "", http.StatusOK, false},
+		{"operator может запускать синхронизацию RSS", http.MethodPost, "/api/news/sync", "operator-token", "", http.StatusOK, false},
+		{"admin может запускать синхронизацию RSS", http.MethodPost, "/api/news/sync", "admin-token", "", http.StatusOK, false},
+		{"admin может удалять новость", http.MethodDelete, "/api/news/1", "admin-token", "", http.StatusOK, false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			audit := &stubAudit{}
+			h := newTestRouter(t, testConfig(), audit)
+			w := do(t, h, tc.method, tc.path, tc.token, tc.body)
+			if w.Code != tc.wantCode {
+				t.Fatalf("ожидался HTTP %d, получено %d (%s)", tc.wantCode, w.Code, w.Body.String())
+			}
+			if tc.wantDeny && audit.denied != 1 {
+				t.Errorf("ожидалась фиксация отказа в аудите, записей: %d", audit.denied)
+			}
+		})
+	}
+}
+
+func TestRouter_TelegramRBAC(t *testing.T) {
+	cases := []struct {
+		name     string
+		method   string
+		path     string
+		token    string
+		wantCode int
+		wantDeny bool
+	}{
+		{"без токена статус Telegram закрыт", http.MethodGet, "/api/telegram/status", "", http.StatusUnauthorized, false},
+		{"user может проверять статус Telegram", http.MethodGet, "/api/telegram/status", "user-token", http.StatusOK, false},
+		{"user может генерировать код привязки", http.MethodPost, "/api/telegram/link-token", "user-token", http.StatusCreated, false},
+		{"user получает 403 на рассылку дайджеста", http.MethodPost, "/api/telegram/digest", "user-token", http.StatusForbidden, true},
+		{"analyst получает 403 на анонс матча", http.MethodPost, "/api/telegram/announce/1", "analyst-token", http.StatusForbidden, true},
+		{"operator может запускать дайджест", http.MethodPost, "/api/telegram/digest", "operator-token", http.StatusOK, false},
+		{"admin может анонсировать матч", http.MethodPost, "/api/telegram/announce/1", "admin-token", http.StatusOK, false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			audit := &stubAudit{}
+			h := newTestRouter(t, testConfig(), audit)
+			w := do(t, h, tc.method, tc.path, tc.token, "")
+			if w.Code != tc.wantCode {
+				t.Fatalf("ожидался HTTP %d, получено %d (%s)", tc.wantCode, w.Code, w.Body.String())
+			}
+			if tc.wantDeny && audit.denied != 1 {
+				t.Errorf("ожидалась фиксация отказа в аудите, записей: %d", audit.denied)
+			}
+		})
 	}
 }

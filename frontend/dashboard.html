@@ -19,6 +19,7 @@
                 <li data-role="admin,operator,analyst,user"><a href="/dashboard" class="active">Панель</a></li>
                 <li data-role="admin,operator,analyst,user"><a href="/matches">Матчи</a></li>
                 <li data-role="admin,operator,analyst,user"><a href="/predict">Прогнозы</a></li>
+                <li data-role="admin,operator,analyst,user"><a href="/news">Новости</a></li>
                 <li data-role="admin"><a href="/audit">Аудит</a></li>
             </ul>
             <div class="nav-actions"></div>
@@ -43,6 +44,11 @@
                     <h3>Прогнозы ИИ</h3>
                     <p>Получить прогнозы для матчей</p>
                 </a>
+                <a href="/news" class="dash-card" data-role="admin,operator,analyst,user">
+                    <i class="fas fa-newspaper"></i>
+                    <h3>Новости АПЛ</h3>
+                    <p>Лента событий, травм и трансферов</p>
+                </a>
                 <a href="/audit" class="dash-card" data-role="admin">
                     <i class="fas fa-clipboard-list"></i>
                     <h3>Журнал аудита</h3>
@@ -54,6 +60,27 @@
                     <p>Документация API</p>
                 </a>
             </div>
+
+            <section class="tg-panel" id="tgPanel" style="display:none">
+                <div class="tg-panel-header">
+                    <div class="tg-panel-title">
+                        <i class="fab fa-telegram-plane"></i>
+                        <div>
+                            <h3 style="margin:0">Telegram-бот АПЛ</h3>
+                            <p id="tgStatusText" style="margin:4px 0 0;color:var(--text2);font-size:0.9rem">Загрузка статуса...</p>
+                        </div>
+                    </div>
+                    <div class="tg-panel-actions">
+                        <button type="button" class="btn btn-telegram" id="tgLinkBtn" onclick="generateTelegramLink()">
+                            <i class="fas fa-link"></i> Подключить Telegram
+                        </button>
+                        <button type="button" class="btn btn-primary" id="tgDigestBtn" data-role="admin,operator" onclick="triggerTelegramDigest()" style="display:none">
+                            <i class="fas fa-bullhorn"></i> Разослать дайджест
+                        </button>
+                    </div>
+                </div>
+                <div id="tgLinkBox" class="tg-link-box" style="display:none"></div>
+            </section>
         </div>
     </main>
 
@@ -67,6 +94,7 @@
                 <div class="footer-links">
                     <a href="/matches">Матчи</a>
                     <a href="/predict">Прогнозы</a>
+                    <a href="/news">Новости</a>
                 </div>
             </div>
             <div class="footer-bottom">
@@ -97,7 +125,74 @@
                 </div>
             `;
             document.getElementById('dashGrid').style.display = '';
+            loadTelegramStatus(u);
         })();
+
+        async function loadTelegramStatus(u) {
+            const panel = document.getElementById('tgPanel');
+            panel.style.display = '';
+            if (u.role === 'admin' || u.role === 'operator') {
+                document.getElementById('tgDigestBtn').style.display = '';
+            }
+            try {
+                const st = await API.getTelegramStatus();
+                const botName = st.bot_username ? `@${st.bot_username}` : 'бот не настроен';
+                const parts = [];
+                if (st.enabled) {
+                    parts.push(`Бот ${botName} активен`);
+                } else {
+                    parts.push(`Бот отключён (добавьте TELEGRAM_BOT_TOKEN в .env)`);
+                }
+                if (st.linked) {
+                    const levelText = st.min_level ? `Level ${st.min_level}+` : 'Level 1+';
+                    parts.push(`ваш аккаунт привязан (${levelText})`);
+                } else {
+                    parts.push('аккаунт ещё не привязан');
+                }
+                if (typeof st.active_subscribers === 'number') {
+                    parts.push(`подписчиков: ${st.active_subscribers}`);
+                }
+                document.getElementById('tgStatusText').textContent = parts.join(' · ');
+            } catch (err) {
+                document.getElementById('tgStatusText').textContent = 'Не удалось получить статус Telegram-бота.';
+            }
+        }
+
+        async function generateTelegramLink() {
+            const btn = document.getElementById('tgLinkBtn');
+            btn.disabled = true;
+            try {
+                const res = await API.createTelegramLinkToken();
+                const box = document.getElementById('tgLinkBox');
+                const openLink = res.deep_link
+                    ? `<a href="${escapeAttr(res.deep_link)}" target="_blank" rel="noopener" class="btn btn-telegram btn-sm" style="margin-top:10px;display:inline-flex;align-items:center;gap:6px"><i class="fab fa-telegram-plane"></i> Открыть @${escapeHtml(res.bot_username)}</a>`
+                    : '';
+                box.innerHTML = `
+                    <div>Одноразовый код привязки (действует 10 минут): <code>${escapeHtml(res.token)}</code></div>
+                    <div>Отправьте боту команду <code>${escapeHtml(res.command)}</code> или нажмите кнопку ниже:</div>
+                    ${openLink}
+                `;
+                box.style.display = '';
+                showToast('Код привязки Telegram сгенерирован', 'success');
+            } catch (err) {
+                showToast(err.message, 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function triggerTelegramDigest() {
+            const btn = document.getElementById('tgDigestBtn');
+            btn.disabled = true;
+            try {
+                const res = await API.sendTelegramDigest(true);
+                showToast(res.message || 'Дайджест отправлен в Telegram', 'success');
+            } catch (err) {
+                showToast(err.message, 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        }
     </script>
 </body>
 </html>

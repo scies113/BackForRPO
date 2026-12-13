@@ -34,6 +34,7 @@ func (r *matchRepository) GetByID(ctx context.Context, id uint) (*model.Match, e
 
 // List возвращает страницу матчей и общее количество подходящих записей.
 func (r *matchRepository) List(ctx context.Context, q MatchQuery) ([]model.Match, int64, error) {
+	now := time.Now()
 	build := func() *gorm.DB {
 		db := Conn(ctx, r.db).Model(&model.Match{})
 		if q.Team != "" {
@@ -46,7 +47,13 @@ func (r *matchRepository) List(ctx context.Context, q MatchQuery) ([]model.Match
 			db = db.Where("match_date <= ?", *q.DateTo)
 		}
 		if q.OnlyUpcoming {
-			db = db.Where("match_date >= ?", time.Now())
+			db = db.Where("match_date >= ?", now)
+		}
+		if q.OnlyFinished {
+			db = db.Where("match_date < ?", now)
+		}
+		if q.ImportanceLevel > 0 {
+			db = db.Where("importance_level = ?", q.ImportanceLevel)
 		}
 		return db
 	}
@@ -56,10 +63,20 @@ func (r *matchRepository) List(ctx context.Context, q MatchQuery) ([]model.Match
 		return nil, 0, mapError(err)
 	}
 
+	orderExpr := "match_date ASC, id ASC"
+	switch {
+	case q.SortByPriority && q.OnlyFinished:
+		orderExpr = "match_date DESC, importance_level DESC, id DESC"
+	case q.SortByPriority:
+		orderExpr = "importance_level DESC, match_date ASC, id ASC"
+	case q.OnlyFinished:
+		orderExpr = "match_date DESC, id DESC"
+	}
+
 	var items []model.Match
 	err := build().
 		Preload("Prediction").
-		Order("match_date ASC, id ASC").
+		Order(orderExpr).
 		Limit(q.Limit).
 		Offset(q.Offset).
 		Find(&items).Error

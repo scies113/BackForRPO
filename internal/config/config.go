@@ -30,16 +30,18 @@ const (
 
 // Config — корневая структура конфигурации.
 type Config struct {
-	Env    string
-	HTTP   HTTPConfig
-	DB     DBConfig
-	JWT    JWTConfig
-	Cookie CookieConfig
-	ML     MLConfig
-	Admin  AdminConfig
-	CORS   CORSConfig
-	Rate   RateLimitConfig
-	Log    LogConfig
+	Env      string
+	HTTP     HTTPConfig
+	DB       DBConfig
+	JWT      JWTConfig
+	Cookie   CookieConfig
+	ML       MLConfig
+	Telegram TelegramConfig
+	Admin    AdminConfig
+	CORS     CORSConfig
+	Rate     RateLimitConfig
+	Log      LogConfig
+	News     NewsConfig
 }
 
 // HTTPConfig — параметры HTTP-сервера.
@@ -105,6 +107,22 @@ type MLConfig struct {
 	Retries int
 }
 
+// TelegramConfig — параметры Telegram-бота и приоритетной рассылки АПЛ.
+type TelegramConfig struct {
+	Enabled              bool
+	Token                string
+	BotUsername          string
+	APIBaseURL           string
+	ProxyURL             string
+	PublicWebURL         string
+	PhotosDir            string
+	Timeout              time.Duration
+	PollTimeout          time.Duration
+	DigestInterval       time.Duration
+	KickoffLead          time.Duration
+	KickoffCheckInterval time.Duration
+}
+
 // AdminConfig — учётные данные администратора, создаваемого при первом старте.
 type AdminConfig struct {
 	Email    string
@@ -127,6 +145,20 @@ type RateLimitConfig struct {
 // LogConfig — параметры логирования.
 type LogConfig struct {
 	Level string
+}
+
+// NewsConfig — параметры RSS-агрегатора новостей АПЛ.
+type NewsConfig struct {
+	RSSFeeds     []string
+	SyncInterval time.Duration
+	FetchTimeout time.Duration
+}
+
+// DefaultNewsRSSFeeds — ленты по умолчанию, если NEWS_RSS_FEEDS не задан в окружении.
+var DefaultNewsRSSFeeds = []string{
+	"https://www.championat.com/rss/news/football/",
+	"https://www.sports.ru/rss/rubric.xml?s=208",
+	"https://feeds.bbci.co.uk/sport/football/rss.xml",
 }
 
 // IsProduction сообщает, запущено ли приложение в боевом окружении.
@@ -202,6 +234,46 @@ func Load() (*Config, error) {
 		Retries: mlRetries,
 	}
 
+	tgToken := strings.TrimSpace(os.Getenv("TELEGRAM_BOT_TOKEN"))
+	tgEnabled, err := getBool("TELEGRAM_ENABLED", tgToken != "")
+	if err != nil {
+		return nil, err
+	}
+	tgTimeout, err := getDuration("TELEGRAM_TIMEOUT", 20*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	tgPollTimeout, err := getDuration("TELEGRAM_POLL_TIMEOUT", 25*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	tgDigestInterval, err := getDuration("TELEGRAM_DIGEST_INTERVAL", 0)
+	if err != nil {
+		return nil, err
+	}
+	tgKickoffLead, err := getDuration("TELEGRAM_KICKOFF_LEAD", 15*time.Minute)
+	if err != nil {
+		return nil, err
+	}
+	tgKickoffCheck, err := getDuration("TELEGRAM_KICKOFF_CHECK_INTERVAL", 30*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Telegram = TelegramConfig{
+		Enabled:              tgEnabled,
+		Token:                tgToken,
+		BotUsername:          strings.TrimPrefix(getenv("TELEGRAM_BOT_USERNAME", "footballstatisticsSPO_bot"), "@"),
+		APIBaseURL:           strings.TrimRight(getenv("TELEGRAM_API_BASE_URL", "https://api.telegram.org"), "/"),
+		ProxyURL:             strings.TrimSpace(os.Getenv("TELEGRAM_PROXY_URL")),
+		PublicWebURL:         strings.TrimRight(getenv("TELEGRAM_PUBLIC_WEB_URL", "http://localhost:8080"), "/"),
+		PhotosDir:            getenv("TELEGRAM_PHOTOS_DIR", "./frontend/foto/telegram"),
+		Timeout:              tgTimeout,
+		PollTimeout:          tgPollTimeout,
+		DigestInterval:       tgDigestInterval,
+		KickoffLead:          tgKickoffLead,
+		KickoffCheckInterval: tgKickoffCheck,
+	}
+
 	cfg.Admin = AdminConfig{
 		Email:    getenv("ADMIN_EMAIL", "admin@demo.com"),
 		Password: getenv("ADMIN_PASSWORD", insecureAdminPassword),
@@ -225,6 +297,24 @@ func Load() (*Config, error) {
 	cfg.Rate = RateLimitConfig{Enabled: rateEnabled, RPS: rps, Burst: burst}
 
 	cfg.Log = LogConfig{Level: getenv("LOG_LEVEL", "info")}
+
+	newsSyncInterval, err := getDuration("NEWS_SYNC_INTERVAL", 15*time.Minute)
+	if err != nil {
+		return nil, err
+	}
+	newsFetchTimeout, err := getDuration("NEWS_FETCH_TIMEOUT", 10*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	feeds := splitAndTrim(os.Getenv("NEWS_RSS_FEEDS"))
+	if len(feeds) == 0 {
+		feeds = append([]string(nil), DefaultNewsRSSFeeds...)
+	}
+	cfg.News = NewsConfig{
+		RSSFeeds:     feeds,
+		SyncInterval: newsSyncInterval,
+		FetchTimeout: newsFetchTimeout,
+	}
 
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -286,12 +376,45 @@ func (c *Config) Validate() error {
 		problems = append(problems, "ML_RETRIES не может быть отрицательным")
 	}
 
+	if c.Telegram.Enabled {
+		if c.Telegram.Token == "" {
+			problems = append(problems, "TELEGRAM_BOT_TOKEN обязателен при TELEGRAM_ENABLED=true")
+		}
+		if _, err := url.ParseRequestURI(c.Telegram.APIBaseURL); err != nil {
+			problems = append(problems, fmt.Sprintf("TELEGRAM_API_BASE_URL невалиден: %v", err))
+		}
+		if c.Telegram.ProxyURL != "" {
+			if _, err := url.ParseRequestURI(c.Telegram.ProxyURL); err != nil {
+				problems = append(problems, fmt.Sprintf("TELEGRAM_PROXY_URL невалиден: %v", err))
+			}
+		}
+		if c.Telegram.Timeout <= 0 {
+			problems = append(problems, "TELEGRAM_TIMEOUT должен быть положительным")
+		}
+		if c.Telegram.PollTimeout <= 0 {
+			problems = append(problems, "TELEGRAM_POLL_TIMEOUT должен быть положительным")
+		}
+	}
+
 	if c.Rate.Enabled {
 		if c.Rate.RPS <= 0 {
 			problems = append(problems, "RATE_LIMIT_RPS должен быть положительным")
 		}
 		if c.Rate.Burst < 1 {
 			problems = append(problems, "RATE_LIMIT_BURST должен быть не меньше 1")
+		}
+	}
+
+	if c.News.SyncInterval <= 0 {
+		problems = append(problems, "NEWS_SYNC_INTERVAL должен быть положительным")
+	}
+	if c.News.FetchTimeout <= 0 {
+		problems = append(problems, "NEWS_FETCH_TIMEOUT должен быть положительным")
+	}
+	for _, feedURL := range c.News.RSSFeeds {
+		u, err := url.ParseRequestURI(feedURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			problems = append(problems, fmt.Sprintf("NEWS_RSS_FEEDS содержит невалидный URL %q", feedURL))
 		}
 	}
 

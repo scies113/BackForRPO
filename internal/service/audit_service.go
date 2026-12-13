@@ -20,6 +20,7 @@ const (
 	ActionLogout       = "LOGOUT"
 	ActionPredict      = "PREDICT"
 	ActionAccessDenied = "ACCESS_DENIED"
+	ActionSync         = "SYNC"
 )
 
 // Сущности, над которыми выполняются действия.
@@ -27,6 +28,7 @@ const (
 	EntityMatch      = "Match"
 	EntityUser       = "User"
 	EntityPrediction = "Prediction"
+	EntityNews       = "News"
 )
 
 // AuditEntry — описание события для журнала.

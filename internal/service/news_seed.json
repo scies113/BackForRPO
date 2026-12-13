@@ -1,0 +1,156 @@
+[
+  {
+    "title": "Букайо Сака восстановился после повреждения и вернулся к тренировкам «Арсенала»",
+    "summary": "Лидер атаки лондонского «Арсенала» провёл полноценную тренировку в общей группе перед ключевым матчем АПЛ. Медицинский штаб Микеля Артеты оценивает его готовность как высокую.",
+    "url": "https://football-stats.local/seed/arsenal-saka-recovery",
+    "image_url": "",
+    "source": "Чемпионат",
+    "hours_ago": 2,
+    "teams": ["Arsenal"],
+    "tags": ["injury"],
+    "is_pinned": true
+  },
+  {
+    "title": "«Манчестер Сити» и «Ливерпуль» готовятся к очной битве за лидерство в АПЛ",
+    "summary": "Центральный матч тура обещает высокую интенсивность прессинга. Обе команды подходят к игре на серии без поражений, а аналитики отмечают рост xG у обеих линий нападения.",
+    "url": "https://football-stats.local/seed/mci-liv-title-clash",
+    "image_url": "",
+    "source": "Sports.ru",
+    "hours_ago": 4,
+    "teams": ["Man City", "Liverpool"],
+    "tags": ["match"],
+    "is_pinned": false
+  },
+  {
+    "title": "«Челси» рассматривает трансфер центрального защитника в зимнее окно",
+    "summary": "Руководство «Челси» изучает варианты усиления обороны на фоне плотного календаря АПЛ и еврокубков. В шорт-листе клуба значатся два молодых защитника из европейских топ-лиг.",
+    "url": "https://football-stats.local/seed/chelsea-cb-transfer",
+    "image_url": "",
+    "source": "Чемпионат",
+    "hours_ago": 6,
+    "teams": ["Chelsea"],
+    "tags": ["transfer"],
+    "is_pinned": false
+  },
+  {
+    "title": "Бруну Фернандеш пропустит следующий тур АПЛ из-за дисквалификации",
+    "summary": "Капитан «Манчестер Юнайтед» получил пятую жёлтую карточку в сезоне и автоматически отстранён на ближайшую игру чемпионата Англии.",
+    "url": "https://football-stats.local/seed/man-utd-bruno-suspension",
+    "image_url": "",
+    "source": "Sports.ru",
+    "hours_ago": 9,
+    "teams": ["Man United"],
+    "tags": ["suspension"],
+    "is_pinned": false
+  },
+  {
+    "title": "«Тоттенхэм» обыграл «Астон Виллу» в результативном матче тура АПЛ",
+    "summary": "Лондонцы продемонстрировали высокий темп во втором тайме и реализовали три быстрых контратаки, укрепив позиции в борьбе за зону Лиги чемпионов.",
+    "url": "https://football-stats.local/seed/tottenham-aston-villa-match",
+    "image_url": "",
+    "source": "BBC Sport",
+    "hours_ago": 12,
+    "teams": ["Tottenham", "Aston Villa"],
+    "tags": ["match"],
+    "is_pinned": false
+  },
+  {
+    "title": "Александер Исак получил мышечную травму на разминке перед матчем «Ньюкасла»",
+    "summary": "Нападающий «Ньюкасла» почувствовал дискомфорт в задней поверхности бедра и пройдёт углублённое МРТ-обследование в ближайшие 48 часов.",
+    "url": "https://football-stats.local/seed/newcastle-isak-injury",
+    "image_url": "",
+    "source": "Чемпионат",
+    "hours_ago": 15,
+    "teams": ["Newcastle"],
+    "tags": ["injury"],
+    "is_pinned": false
+  },
+  {
+    "title": "«Брайтон» продлил контракт с перспективным полузащитником до 2029 года",
+    "summary": "Клуб официально объявил о новом долгосрочном соглашении. В «Брайтоне» подчеркнули, что игрок является ключевой частью проекта на ближайшие сезоны АПЛ.",
+    "url": "https://football-stats.local/seed/brighton-contract-extension",
+    "image_url": "",
+    "source": "BBC Sport",
+    "hours_ago": 18,
+    "teams": ["Brighton"],
+    "tags": ["transfer"],
+    "is_pinned": false
+  },
+  {
+    "title": "«Вест Хэм» и «Фулхэм» проведут лондонское дерби с обновлённой линией полузащиты",
+    "summary": "Тренерские штабы обеих команд планируют ротацию в центре поля после плотного графика. Особое внимание уделяется стандартным положениям.",
+    "url": "https://football-stats.local/seed/west-ham-fulham-derby",
+    "image_url": "",
+    "source": "Sports.ru",
+    "hours_ago": 22,
+    "teams": ["West Ham", "Fulham"],
+    "tags": ["match"],
+    "is_pinned": false
+  },
+  {
+    "title": "Защитник «Эвертона» получил красную карточку и пропустит три матча АПЛ",
+    "summary": "Дисциплинарный комитет Футбольной ассоциации Англии утвердил стандартную трёхматчевую дисквалификацию за грубый фол в концовке встречи.",
+    "url": "https://football-stats.local/seed/everton-red-card-ban",
+    "image_url": "",
+    "source": "Чемпионат",
+    "hours_ago": 26,
+    "teams": ["Everton"],
+    "tags": ["suspension"],
+    "is_pinned": false
+  },
+  {
+    "title": "«Ноттингем Форест» стал главным открытием первого круга Премьер-лиги",
+    "summary": "Команда демонстрирует одну из лучших оборон по допущенным ударам из пределов штрафной и стабильно набирает очки в гостевых матчах АПЛ.",
+    "url": "https://football-stats.local/seed/nottingham-forest-form",
+    "image_url": "",
+    "source": "Редакция",
+    "hours_ago": 30,
+    "teams": ["Nott'm Forest"],
+    "tags": ["general"],
+    "is_pinned": false
+  },
+  {
+    "title": "«Кристал Пэлас» интересуется арендой нападающего из клуба Чемпионшипа",
+    "summary": "Лондонский клуб ведёт переговоры об аренде с правом выкупа, чтобы повысить глубину состава перед зимним отрезком сезона АПЛ.",
+    "url": "https://football-stats.local/seed/crystal-palace-loan-target",
+    "image_url": "",
+    "source": "Sports.ru",
+    "hours_ago": 35,
+    "teams": ["Crystal Palace"],
+    "tags": ["transfer"],
+    "is_pinned": false
+  },
+  {
+    "title": "Вратарь «Брентфорда» пропустит ближайший тур из-за повреждения голеностопа",
+    "summary": "На пресс-конференции главный тренер подтвердил, что место в воротах в матче против «Вулверхэмптона» займёт резервный голкипер.",
+    "url": "https://football-stats.local/seed/brentford-wolves-gk-injury",
+    "image_url": "",
+    "source": "Чемпионат",
+    "hours_ago": 40,
+    "teams": ["Brentford", "Wolves"],
+    "tags": ["injury", "match"],
+    "is_pinned": false
+  },
+  {
+    "title": "«Борнмут» установил клубный рекорд по прессинг-действиям в домашнем матче АПЛ",
+    "summary": "Согласно трекинговым данным, команда совершила более 25 высоких отборов на чужой половине поля и заслуженно забрала три очка.",
+    "url": "https://football-stats.local/seed/bournemouth-pressing-record",
+    "image_url": "",
+    "source": "Редакция",
+    "hours_ago": 46,
+    "teams": ["Bournemouth"],
+    "tags": ["match"],
+    "is_pinned": false
+  },
+  {
+    "title": "«Ливерпуль» и «Арсенал» лидируют по среднему владению мячом в финальной трети",
+    "summary": "Аналитический обзор редакции: как структура позиционных атак и кадровые потери влияют на вероятности исходов матчей в нашей ML-модели v3.",
+    "url": "https://football-stats.local/seed/epl-tactical-overview-liv-ars",
+    "image_url": "",
+    "source": "Редакция",
+    "hours_ago": 52,
+    "teams": ["Liverpool", "Arsenal"],
+    "tags": ["general"],
+    "is_pinned": false
+  }
+]

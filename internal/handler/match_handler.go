@@ -75,12 +75,14 @@ func (h *MatchHandler) List(c *gin.Context) {
 	}
 
 	filter := dto.MatchFilter{
-		Page:         intQuery(c, "page", 1),
-		Limit:        intQuery(c, "limit", 20),
-		Team:         c.Query("team"),
-		DateFrom:     dateFrom,
-		DateTo:       dateTo,
-		OnlyUpcoming: boolQuery(c, "upcoming"),
+		Page:            intQuery(c, "page", 1),
+		Limit:           intQuery(c, "limit", 20),
+		Team:            c.Query("team"),
+		DateFrom:        dateFrom,
+		DateTo:          dateTo,
+		OnlyUpcoming:    boolQuery(c, "upcoming"),
+		OnlyFinished:    boolQuery(c, "finished"),
+		ImportanceLevel: intQuery(c, "level", 0),
 	}
 
 	result, err := h.service.List(c.Request.Context(), filter)

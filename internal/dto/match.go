@@ -11,28 +11,34 @@ import (
 	"BackendFootball/internal/model"
 )
 
-// CreateMatchRequest — тело запроса на создание матча.
+// CreateMatchRequest — тело запроса на создание матча АПЛ.
 type CreateMatchRequest struct {
-	HomeTeam  string    `json:"home_team" binding:"required,min=2,max=100"`
-	AwayTeam  string    `json:"away_team" binding:"required,min=2,max=100"`
-	MatchDate time.Time `json:"match_date" binding:"required"`
+	HomeTeam        string    `json:"home_team" binding:"required,min=2,max=100"`
+	AwayTeam        string    `json:"away_team" binding:"required,min=2,max=100"`
+	MatchDate       time.Time `json:"match_date" binding:"required"`
+	ImportanceLevel int       `json:"importance_level" binding:"omitempty,min=1,max=3"`
+	EventLabel      string    `json:"event_label" binding:"omitempty,max=150"`
 }
 
-// UpdateMatchRequest — тело запроса на обновление матча.
+// UpdateMatchRequest — тело запроса на обновление матча АПЛ.
 type UpdateMatchRequest struct {
-	HomeTeam  string    `json:"home_team" binding:"required,min=2,max=100"`
-	AwayTeam  string    `json:"away_team" binding:"required,min=2,max=100"`
-	MatchDate time.Time `json:"match_date" binding:"required"`
+	HomeTeam        string    `json:"home_team" binding:"required,min=2,max=100"`
+	AwayTeam        string    `json:"away_team" binding:"required,min=2,max=100"`
+	MatchDate       time.Time `json:"match_date" binding:"required"`
+	ImportanceLevel int       `json:"importance_level" binding:"omitempty,min=1,max=3"`
+	EventLabel      string    `json:"event_label" binding:"omitempty,max=150"`
 }
 
 // MatchFilter — параметры выборки списка матчей.
 type MatchFilter struct {
-	Page         int
-	Limit        int
-	Team         string
-	DateFrom     *time.Time
-	DateTo       *time.Time
-	OnlyUpcoming bool
+	Page            int
+	Limit           int
+	Team            string
+	DateFrom        *time.Time
+	DateTo          *time.Time
+	OnlyUpcoming    bool
+	OnlyFinished    bool
+	ImportanceLevel int
 }
 
 // Normalize приводит фильтр к допустимым границам.
@@ -59,24 +65,27 @@ type Pagination struct {
 	TotalPages int   `json:"total_pages"`
 }
 
-// MatchResponse — представление матча в API.
+// MatchResponse — представление матча АПЛ в API.
 type MatchResponse struct {
-	ID         uint                `json:"id"`
-	HomeTeam   string              `json:"home_team"`
-	AwayTeam   string              `json:"away_team"`
-	MatchDate  time.Time           `json:"match_date"`
-	CreatedAt  time.Time           `json:"created_at"`
-	Prediction *PredictionResponse `json:"prediction,omitempty"`
+	ID              uint                `json:"id"`
+	HomeTeam        string              `json:"home_team"`
+	AwayTeam        string              `json:"away_team"`
+	MatchDate       time.Time           `json:"match_date"`
+	ImportanceLevel int                 `json:"importance_level"`
+	EventLabel      string              `json:"event_label"`
+	CreatedAt       time.Time           `json:"created_at"`
+	Prediction      *PredictionResponse `json:"prediction,omitempty"`
 }
 
 // PredictionResponse — представление прогноза в API.
 type PredictionResponse struct {
-	MatchID     uint      `json:"match_id"`
-	HomeWinProb float32   `json:"home_win_prob"`
-	DrawProb    float32   `json:"draw_prob"`
-	AwayWinProb float32   `json:"away_win_prob"`
-	IsAccurate  bool      `json:"is_accurate"`
-	CreatedAt   time.Time `json:"created_at"`
+	MatchID      uint      `json:"match_id"`
+	HomeWinProb  float32   `json:"home_win_prob"`
+	DrawProb     float32   `json:"draw_prob"`
+	AwayWinProb  float32   `json:"away_win_prob"`
+	IsAccurate   bool      `json:"is_accurate"`
+	ModelVersion string    `json:"model_version,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 // MatchListResponse — страница списка матчей.
@@ -90,21 +99,25 @@ func NewMatchResponse(m *model.Match) MatchResponse {
 	if m == nil {
 		return MatchResponse{}
 	}
+	level := model.NormalizeMatchLevel(m.ImportanceLevel)
 	resp := MatchResponse{
-		ID:        m.ID,
-		HomeTeam:  m.HomeTeam,
-		AwayTeam:  m.AwayTeam,
-		MatchDate: m.MatchDate,
-		CreatedAt: m.CreatedAt,
+		ID:              m.ID,
+		HomeTeam:        m.HomeTeam,
+		AwayTeam:        m.AwayTeam,
+		MatchDate:       m.MatchDate,
+		ImportanceLevel: level,
+		EventLabel:      m.EventLabel,
+		CreatedAt:       m.CreatedAt,
 	}
 	if m.Prediction != nil {
 		resp.Prediction = &PredictionResponse{
-			MatchID:     m.Prediction.MatchID,
-			HomeWinProb: m.Prediction.HomeWinProb,
-			DrawProb:    m.Prediction.DrawProb,
-			AwayWinProb: m.Prediction.AwayWinProb,
-			IsAccurate:  m.Prediction.IsAccurate,
-			CreatedAt:   m.Prediction.CreatedAt,
+			MatchID:      m.Prediction.MatchID,
+			HomeWinProb:  m.Prediction.HomeWinProb,
+			DrawProb:     m.Prediction.DrawProb,
+			AwayWinProb:  m.Prediction.AwayWinProb,
+			IsAccurate:   m.Prediction.IsAccurate,
+			ModelVersion: m.Prediction.ModelVersion,
+			CreatedAt:    m.Prediction.CreatedAt,
 		}
 	}
 	return resp

@@ -7,6 +7,7 @@
     <meta name="description" content="AI-прогнозы исходов футбольных матчей — точные вероятности на основе ансамблевых моделей машинного обучения.">
     <link rel="stylesheet" href="/static/css/styles.css">
     <link rel="stylesheet" href="/static/css/prediction-analysis.css">
+    <link rel="stylesheet" href="/static/css/news.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="icon" href="/static/foto/favicon.svg" type="image/svg+xml">
@@ -20,6 +21,7 @@
                 <li data-role="admin,operator,analyst,user"><a href="/dashboard">Панель</a></li>
                 <li data-role="admin,operator,analyst,user"><a href="/matches">Матчи</a></li>
                 <li data-role="admin,operator,analyst,user"><a href="/predict" class="active">Прогнозы</a></li>
+                <li data-role="admin,operator,analyst,user"><a href="/news">Новости</a></li>
                 <li data-role="admin"><a href="/audit">Аудит</a></li>
             </ul>
             <div class="nav-actions"></div>
@@ -125,6 +127,7 @@
                 <div class="footer-links">
                     <a href="/matches">Матчи</a>
                     <a href="/predict">Прогнозы</a>
+                    <a href="/news">Новости</a>
                 </div>
             </div>
             <div class="footer-bottom">
@@ -173,6 +176,18 @@
             }
         }
 
+        function renderLevelBadge(level, eventLabel) {
+            const lvl = Number(level) || 1;
+            const labels = {
+                1: { cls: 'level-1', text: '⚽ Level 1 — Матч тура АПЛ' },
+                2: { cls: 'level-2', text: '⚡ Level 2 — Топ-матч тура АПЛ' },
+                3: { cls: 'level-3', text: '🔥 Level 3 — Дерби / Суперматч АПЛ' },
+            };
+            const item = labels[lvl] || labels[1];
+            const extra = eventLabel ? `<span class="level-badge level-1">${escapeHtml(eventLabel)}</span>` : '';
+            return `<div class="predict-level-row"><span class="level-badge ${item.cls}">${item.text}</span>${extra}</div>`;
+        }
+
         function renderMatches(matches) {
             const canGen = Auth.canPredict();
             let html = '';
@@ -189,6 +204,7 @@
                         </span>
                         <span class="predict-match-date">${dateStr}</span>
                     </div>
+                    ${renderLevelBadge(m.importance_level, m.event_label)}
                     <div class="predict-teams-container">
                         <div class="predict-team">
                             <div class="predict-team-logo">
@@ -212,10 +228,69 @@
                     ${!p && canGen ? `<button class="predict-action-btn" id="btn-${id}" onclick="predict(${id})"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6v6l4 2"/></svg> Получить прогноз</button>` : ''}
                     ${!p && !canGen ? '<div class="predict-pending"><i class="fas fa-clock"></i> Прогноз ожидается</div>' : ''}
                     ${canGen ? `<button type="button" class="btn btn-outline analysis-open" data-analysis-match="${id}" data-analysis-date="${escapeAttr(m.match_date)}">Анализ матча <span aria-hidden="true">↗</span></button>` : ''}
+                    <details class="match-news-box" data-match-news-id="${id}">
+                        <summary>
+                            <i class="fas fa-newspaper"></i>
+                            <span>Последние новости команд</span>
+                            <span class="match-news-teams">(${escapeHtml(m.home_team)} / ${escapeHtml(m.away_team)})</span>
+                        </summary>
+                        <div class="match-news-list" id="match-news-${id}">
+                            <div class="match-news-empty">Загрузка новостей...</div>
+                        </div>
+                    </details>
                 </div>`;
             });
             document.getElementById('content').innerHTML = html;
             matches.forEach(m => { if (m.prediction) animateProbs(m.id, m.prediction); });
+            bindMatchNewsToggles();
+        }
+
+        const MATCH_NEWS_TAGS = {
+            injury: { label: 'Травма', cls: 'news-tag-injury' },
+            suspension: { label: 'Дисквалификация', cls: 'news-tag-suspension' },
+            transfer: { label: 'Трансфер', cls: 'news-tag-transfer' },
+            match: { label: 'Матч', cls: 'news-tag-match' },
+            general: { label: 'Аналитика', cls: 'news-tag-general' }
+        };
+
+        function bindMatchNewsToggles() {
+            document.querySelectorAll('.match-news-box[data-match-news-id]').forEach(box => {
+                box.addEventListener('toggle', async () => {
+                    if (!box.open || box.dataset.loaded === 'true') return;
+                    const matchId = box.getAttribute('data-match-news-id');
+                    const listEl = document.getElementById('match-news-' + matchId);
+                    if (!listEl) return;
+                    try {
+                        const items = await API.getMatchNews(matchId, { limit: 8 });
+                        box.dataset.loaded = 'true';
+                        if (!Array.isArray(items) || items.length === 0) {
+                            listEl.innerHTML = `<div class="match-news-empty">Свежих новостей по командам пока нет.</div>
+                                <div class="match-news-footer"><a href="/news">Все новости АПЛ →</a></div>`;
+                            return;
+                        }
+                        const rows = items.map(n => {
+                            const safeUrl = safeHttpUrl(n.url);
+                            const title = safeUrl
+                                ? `<a href="${escapeAttr(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(n.title)}</a>`
+                                : escapeHtml(n.title);
+                            const tags = (n.tags || []).map(t => {
+                                const m = MATCH_NEWS_TAGS[t] || { label: t, cls: 'news-tag-general' };
+                                return `<span class="news-tag-badge ${m.cls}">${escapeHtml(m.label)}</span>`;
+                            }).join('');
+                            return `<div class="match-news-item">
+                                <div class="match-news-item-top">
+                                    <span>${escapeHtml(n.source)} · ${formatDateShort(n.published_at)}</span>
+                                    <span class="news-badges-row">${tags}</span>
+                                </div>
+                                <div class="match-news-item-title">${title}</div>
+                            </div>`;
+                        }).join('');
+                        listEl.innerHTML = rows + '<div class="match-news-footer"><a href="/news">Все новости АПЛ →</a></div>';
+                    } catch (err) {
+                        listEl.innerHTML = `<div class="match-news-empty">${escapeHtml(err.message)}</div>`;
+                    }
+                });
+            });
         }
 
         function renderProbs(p) {
@@ -274,7 +349,7 @@
                 document.getElementById('result-' + id).innerHTML = renderProbs(p);
                 animateProbs(id, p);
                 btn.remove();
-                showToast('Прогноз получен!', 'success');
+                showToast('Прогноз получен и отправлен подписчикам в Telegram!', 'success');
             } catch (err) {
                 showToast(err.message, 'error');
                 btn.disabled = false;

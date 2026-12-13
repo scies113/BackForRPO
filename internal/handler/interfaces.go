@@ -43,3 +43,22 @@ type PredictionAnalysisService interface {
 type AuditService interface {
 	List(ctx context.Context, f dto.AuditFilter) (dto.AuditListResponse, error)
 }
+
+// TelegramService — контракт сервиса Telegram-бота и приоритетных уведомлений АПЛ.
+type TelegramService interface {
+	Status(ctx context.Context, actor dto.Actor) (dto.TelegramStatusResponse, error)
+	CreateLinkToken(ctx context.Context, actor dto.Actor) (dto.TelegramLinkTokenResponse, error)
+	SendPriorityDigest(ctx context.Context, force bool, actor dto.Actor) (dto.TelegramBroadcastResponse, error)
+	AnnounceMatch(ctx context.Context, matchID uint, actor dto.Actor) (dto.TelegramBroadcastResponse, error)
+}
+
+// NewsService — контракт сервиса новостного агрегатора АПЛ.
+type NewsService interface {
+	List(ctx context.Context, f dto.NewsFilter) (dto.NewsListResponse, error)
+	Get(ctx context.Context, id uint) (*model.News, error)
+	ListForMatch(ctx context.Context, matchID uint, limit int) ([]model.News, error)
+	CreateManual(ctx context.Context, req dto.CreateNewsRequest, actor dto.Actor) (*model.News, error)
+	SetPin(ctx context.Context, id uint, pinned *bool, actor dto.Actor) (*model.News, error)
+	Delete(ctx context.Context, id uint, actor dto.Actor) error
+	SyncNow(ctx context.Context, actor dto.Actor) (dto.NewsSyncResponse, []model.News, error)
+}

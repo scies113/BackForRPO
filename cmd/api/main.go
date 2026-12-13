@@ -28,6 +28,7 @@ import (
 	"BackendFootball/internal/repository"
 	"BackendFootball/internal/router"
 	"BackendFootball/internal/service"
+	"BackendFootball/internal/telegram"
 	"BackendFootball/internal/token"
 
 	_ "BackendFootball/docs"
@@ -81,6 +82,8 @@ func run() error {
 	predictionsRepo := repository.NewPredictionRepository(db)
 	auditRepo := repository.NewAuditRepository(db)
 	sessionsRepo := repository.NewSessionRepository(db)
+	newsRepo := repository.NewNewsRepository(db)
+	telegramRepo := repository.NewTelegramRepository(db)
 	txManager := repository.NewTxManager(db)
 
 	auditService := service.NewAuditService(auditRepo)
@@ -89,6 +92,24 @@ func run() error {
 	matchService := service.NewMatchService(matchesRepo, auditService, txManager)
 	mlClient := ml.NewHTTPClient(cfg.ML)
 	predictService := service.NewPredictService(matchesRepo, predictionsRepo, auditService, txManager, mlClient)
+	newsWorker := service.NewNewsWorker(cfg.News, newsRepo)
+	newsService := service.NewNewsService(newsRepo, matchesRepo, auditService, txManager, newsWorker)
+
+	var tgClient telegram.Client
+	if cfg.Telegram.Enabled {
+		c, err := telegram.NewHTTPClient(cfg.Telegram)
+		if err != nil {
+			return fmt.Errorf("инициализация Telegram-клиента: %w", err)
+		}
+		tgClient = c
+	}
+	telegramService := service.NewTelegramService(cfg.Telegram, tgClient, telegramRepo, matchesRepo, auditService)
+	telegramService.SetNewsRepository(newsRepo)
+	matchService.SetNotifier(telegramService)
+	predictService.SetNotifier(telegramService)
+	// Единая точка стыковки двух модернизаций КТ №4:
+	// новые публикации RSS-воркера и закреплённые заметки редакции доставляются в Telegram.
+	newsWorker.SetOnNewNews(telegramService.OnNewNews)
 
 	engine := router.New(router.Deps{
 		Config:        cfg,
@@ -97,6 +118,8 @@ func run() error {
 		Predict:       predictService,
 		Analysis:      service.NewPredictionAnalysis(matchesRepo, mlClient),
 		Audit:         auditService,
+		News:          newsService,
+		Telegram:      telegramService,
 		Authenticator: authService,
 		Denier:        auditService,
 		Ready: func() error {
@@ -109,6 +132,13 @@ func run() error {
 			return sqlDB.PingContext(ctx)
 		},
 	})
+
+	// Фоновые подсистемы (RSS-агрегатор + Telegram Long Polling / планировщики):
+	// стартуют немедленно без блокировки HTTP и останавливаются при graceful shutdown.
+	bgCtx, cancelBg := context.WithCancel(context.Background())
+	defer cancelBg()
+	newsWorker.Start(bgCtx)
+	go telegramService.StartPolling(bgCtx)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.HTTP.Port,
@@ -130,23 +160,29 @@ func run() error {
 	}()
 
 	// Graceful shutdown: по SIGTERM/SIGINT сервер перестаёт принимать новые
-	// соединения и ждёт завершения активных запросов, после чего закрывает БД.
+	// соединения и ждёт завершения активных запросов, останавливает бота и закрывает БД.
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 
 	select {
 	case err := <-serverErr:
+		cancelBg()
+		telegramService.Wait()
 		return err
 	case sig := <-stop:
 		slog.Info("получен сигнал завершения", "signal", sig.String())
 	}
 
+	cancelBg()
+
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.HTTP.ShutdownTimeout)
 	defer cancel()
 
 	if err := srv.Shutdown(ctx); err != nil {
+		telegramService.Wait()
 		return fmt.Errorf("graceful shutdown: %w", err)
 	}
+	telegramService.Wait()
 	slog.Info("сервер остановлен корректно")
 	return nil
 }

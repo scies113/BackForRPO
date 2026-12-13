@@ -36,8 +36,9 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # Берем пустой и супер-легкий alpine (весит около 5 МБ)
 FROM alpine:latest
 
-# Отключаем кэш apk (на всякий случай, если будут устанавливаться пакеты)
-RUN rm -rf /var/cache/apk/*
+# ca-certificates нужны для HTTPS-запросов к Telegram Bot API,
+# tzdata — для корректного отображения времени матчей АПЛ (Europe/Moscow).
+RUN apk add --no-cache ca-certificates tzdata && rm -rf /var/cache/apk/*
 
 WORKDIR /root/
 

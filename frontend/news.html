@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Новости АПЛ — FootballStatistics</title>
+    <meta name="description" content="Агрегатор новостей Английской Премьер-лиги: травмы, дисквалификации, трансферы и аналитические заметки.">
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="stylesheet" href="/static/css/news.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="icon" href="/static/foto/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container nav-container">
+            <a href="/" class="logo"><i class="fas fa-futbol"></i><span>FootballStatistics</span></a>
+            <ul class="nav-menu">
+                <li><a href="/">Главная</a></li>
+                <li data-role="admin,operator,analyst,user"><a href="/dashboard">Панель</a></li>
+                <li data-role="admin,operator,analyst,user"><a href="/matches">Матчи</a></li>
+                <li data-role="admin,operator,analyst,user"><a href="/predict">Прогнозы</a></li>
+                <li data-role="admin,operator,analyst,user"><a href="/news" class="active">Новости</a></li>
+                <li data-role="admin"><a href="/audit">Аудит</a></li>
+            </ul>
+            <div class="nav-actions"></div>
+            <div class="hamburger"><span></span><span></span><span></span></div>
+        </div>
+    </nav>
+
+    <main>
+        <div class="container">
+            <div class="banner-header">
+                <img src="/static/foto/index3.jpg" alt="Новости АПЛ" class="photo-landscape">
+                <div class="photo-overlay"></div>
+                <h1 style="color:#fff"><i class="fas fa-newspaper"></i> Новости АПЛ</h1>
+                <div class="banner-actions news-banner-actions">
+                    <button class="btn btn-primary" id="addNoteBtn" data-role="admin,operator,analyst" onclick="openNoteModal()">
+                        <i class="fas fa-plus"></i> Добавить заметку
+                    </button>
+                    <button class="btn btn-outline" id="syncRssBtn" data-role="admin,operator" onclick="syncRSS()">
+                        <i class="fas fa-sync-alt"></i> Обновить RSS
+                    </button>
+                </div>
+            </div>
+
+            <div class="news-toolbar">
+                <div class="news-tag-chips" id="tagChips" role="group" aria-label="Фильтр по тегам">
+                    <button type="button" class="tag-chip active" data-tag="" onclick="selectTag('')">
+                        <i class="fas fa-layer-group"></i> Все
+                    </button>
+                    <button type="button" class="tag-chip" data-tag="injury" onclick="selectTag('injury')">
+                        <i class="fas fa-kit-medical"></i> Травмы
+                    </button>
+                    <button type="button" class="tag-chip" data-tag="suspension" onclick="selectTag('suspension')">
+                        <i class="fas fa-ban"></i> Дисквалификации
+                    </button>
+                    <button type="button" class="tag-chip" data-tag="transfer" onclick="selectTag('transfer')">
+                        <i class="fas fa-right-left"></i> Трансферы
+                    </button>
+                    <button type="button" class="tag-chip" data-tag="match" onclick="selectTag('match')">
+                        <i class="fas fa-futbol"></i> Матчи
+                    </button>
+                </div>
+
+                <div class="news-filter-row">
+                    <select id="teamFilter" onchange="applyFilters()" aria-label="Фильтр по команде АПЛ">
+                        <option value="">Все команды АПЛ</option>
+                    </select>
+                    <input type="search" id="searchInput" placeholder="Поиск по заголовку и описанию..." aria-label="Поиск новостей">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="applyFilters()">
+                        <i class="fas fa-search"></i> Найти
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="resetFilters()">
+                        <i class="fas fa-times"></i> Сброс
+                    </button>
+                </div>
+            </div>
+
+            <div class="news-summary-bar">
+                <span id="newsSummary"></span>
+            </div>
+
+            <div id="newsContainer"><div class="loader"></div></div>
+            <div class="pagination" id="pagination"></div>
+        </div>
+    </main>
+
+    <!-- Модальное окно создания аналитической заметки -->
+    <div class="modal-overlay" id="noteModal">
+        <div class="modal" style="padding: 0; overflow: hidden; max-width: 580px;">
+            <div class="modal-header" style="padding: 24px 32px; position: relative; margin-bottom: 0;">
+                <img src="/static/foto/matches2.jpg" alt="Новая заметка" class="photo-landscape" style="opacity: 0.35;">
+                <div class="photo-overlay"></div>
+                <h2 style="position: relative; z-index: 10; color: #fff; margin: 0;">Новая аналитическая заметка</h2>
+                <button type="button" class="modal-close" onclick="closeNoteModal()" style="position: relative; z-index: 10; background: rgba(255,255,255,0.1); color: #fff;">&times;</button>
+            </div>
+            <form id="noteForm" onsubmit="handleNoteSubmit(event)" style="padding: 28px 32px; max-height: 75vh; overflow-y: auto;">
+                <div class="form-group">
+                    <label for="noteTitle">Заголовок *</label>
+                    <input type="text" id="noteTitle" placeholder="Напр. Сака готов выйти в старте против Челси" required minlength="3" maxlength="300">
+                </div>
+                <div class="form-group">
+                    <label for="noteSummary">Краткое содержание *</label>
+                    <textarea id="noteSummary" class="news-modal-textarea" placeholder="Аналитическая сводка, влияние на прогноз..." required minlength="3" maxlength="4000"></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="noteSource">Источник</label>
+                    <input type="text" id="noteSource" placeholder="Редакция" value="Редакция" maxlength="100">
+                </div>
+                <div class="form-group">
+                    <label for="noteUrl">Ссылка на источник (необязательно)</label>
+                    <input type="url" id="noteUrl" placeholder="https://..." maxlength="1000">
+                </div>
+                <div class="form-group">
+                    <label for="noteTeams">Команды АПЛ (можно оставить пустым — определятся автоматически)</label>
+                    <select id="noteTeams" multiple size="5" style="width:100%;padding:8px;background:var(--bg-input);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);">
+                    </select>
+                    <small style="color:var(--text3);font-size:0.78rem">Удерживайте Ctrl/Cmd для выбора нескольких клубов</small>
+                </div>
+                <div class="form-group">
+                    <label>Теги (определятся автоматически, если не выбраны)</label>
+                    <div class="news-modal-checkboxes">
+                        <label class="news-check-pill"><input type="checkbox" name="noteTag" value="injury"> Травма</label>
+                        <label class="news-check-pill"><input type="checkbox" name="noteTag" value="suspension"> Дисквалификация</label>
+                        <label class="news-check-pill"><input type="checkbox" name="noteTag" value="transfer"> Трансфер</label>
+                        <label class="news-check-pill"><input type="checkbox" name="noteTag" value="match"> Матч</label>
+                        <label class="news-check-pill"><input type="checkbox" name="noteTag" value="general"> Аналитика</label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="news-check-pill" style="width:fit-content">
+                        <input type="checkbox" id="notePinned"> Закрепить вверху ленты
+                    </label>
+                </div>
+                <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+                    <button type="button" class="btn btn-ghost" onclick="closeNoteModal()">Отмена</button>
+                    <button type="submit" class="btn btn-primary" id="noteSubmitBtn">
+                        <i class="fas fa-save"></i> Опубликовать
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-brand">
+                    <a href="/" class="footer-logo"><i class="fas fa-futbol"></i> FootballStatistics</a>
+                    <p class="footer-tagline">Платформа аналитики и AI-прогнозов</p>
+                </div>
+                <div class="footer-links">
+                    <a href="/matches">Матчи</a>
+                    <a href="/predict">Прогнозы</a>
+                    <a href="/news">Новости</a>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2026 FootballStatistics.(ЭФБО-12-24).</p>
+            </div>
+        </div>
+    </footer>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/app.js"></script>
+    <script src="/static/js/auth.js"></script>
+    <script>
+        const EPL_TEAMS = [
+            { value: 'Arsenal', label: 'Arsenal — Арсенал' },
+            { value: 'Aston Villa', label: 'Aston Villa — Астон Вилла' },
+            { value: 'Bournemouth', label: 'Bournemouth — Борнмут' },
+            { value: 'Brentford', label: 'Brentford — Брентфорд' },
+            { value: 'Brighton', label: 'Brighton — Брайтон' },
+            { value: 'Burnley', label: 'Burnley — Бернли' },
+            { value: 'Chelsea', label: 'Chelsea — Челси' },
+            { value: 'Crystal Palace', label: 'Crystal Palace — Кристал Пэлас' },
+            { value: 'Everton', label: 'Everton — Эвертон' },
+            { value: 'Fulham', label: 'Fulham — Фулхэм' },
+            { value: 'Ipswich', label: 'Ipswich — Ипсвич' },
+            { value: 'Leeds', label: 'Leeds — Лидс Юнайтед' },
+            { value: 'Leicester', label: 'Leicester — Лестер Сити' },
+            { value: 'Liverpool', label: 'Liverpool — Ливерпуль' },
+            { value: 'Man City', label: 'Man City — Манчестер Сити' },
+            { value: 'Man United', label: 'Man United — Манчестер Юнайтед' },
+            { value: 'Newcastle', label: 'Newcastle — Ньюкасл' },
+            { value: "Nott'm Forest", label: "Nott'm Forest — Ноттингем Форест" },
+            { value: 'Sheffield United', label: 'Sheffield United — Шеффилд Юнайтед' },
+            { value: 'Southampton', label: 'Southampton — Саутгемптон' },
+            { value: 'Sunderland', label: 'Sunderland — Сандерленд' },
+            { value: 'Tottenham', label: 'Tottenham — Тоттенхэм' },
+            { value: 'West Ham', label: 'West Ham — Вест Хэм' },
+            { value: 'Wolves', label: 'Wolves — Вулверхэмптон' }
+        ];
+
+        const TAG_META = {
+            injury: { label: 'Травма', cls: 'news-tag-injury', icon: 'fa-kit-medical' },
+            suspension: { label: 'Дисквалификация', cls: 'news-tag-suspension', icon: 'fa-ban' },
+            transfer: { label: 'Трансфер', cls: 'news-tag-transfer', icon: 'fa-right-left' },
+            match: { label: 'Матч', cls: 'news-tag-match', icon: 'fa-futbol' },
+            general: { label: 'Аналитика', cls: 'news-tag-general', icon: 'fa-chart-simple' }
+        };
+
+        let currentPage = 1;
+        let currentTag = '';
+        const PAGE_LIMIT = 12;
+        let searchDebounce = null;
+
+        function populateTeamSelects() {
+            const filterSel = document.getElementById('teamFilter');
+            const modalSel = document.getElementById('noteTeams');
+            EPL_TEAMS.forEach(t => {
+                const opt1 = document.createElement('option');
+                opt1.value = t.value;
+                opt1.textContent = t.label;
+                filterSel.appendChild(opt1);
+
+                const opt2 = document.createElement('option');
+                opt2.value = t.value;
+                opt2.textContent = t.label;
+                modalSel.appendChild(opt2);
+            });
+        }
+
+        function renderTagBadge(tag) {
+            const meta = TAG_META[tag] || { label: tag, cls: 'news-tag-general', icon: 'fa-tag' };
+            return `<span class="news-tag-badge ${meta.cls}"><i class="fas ${meta.icon}"></i> ${escapeHtml(meta.label)}</span>`;
+        }
+
+        function renderTeamBadge(team) {
+            return `<button type="button" class="news-team-badge" data-filter-team="${escapeAttr(team)}" title="Показать новости ${escapeAttr(team)}">
+                ${teamLogo(team, 18)}<span>${escapeHtml(team)}</span>
+            </button>`;
+        }
+
+        async function init() {
+            populateTeamSelects();
+
+            const ok = await Auth.requireAuth();
+            if (!ok) return;
+
+            const searchEl = document.getElementById('searchInput');
+            searchEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    applyFilters();
+                }
+            });
+            searchEl.addEventListener('input', () => {
+                clearTimeout(searchDebounce);
+                searchDebounce = setTimeout(() => applyFilters(), 350);
+            });
+
+            // Делегирование клика по бейджу команды (без inline-JS с данными сервера)
+            document.getElementById('newsContainer').addEventListener('click', (e) => {
+                const teamBtn = e.target.closest('[data-filter-team]');
+                if (teamBtn) {
+                    const team = teamBtn.getAttribute('data-filter-team') || '';
+                    document.getElementById('teamFilter').value = team;
+                    applyFilters();
+                    return;
+                }
+                const pinBtn = e.target.closest('[data-pin-id]');
+                if (pinBtn) {
+                    const id = Number(pinBtn.getAttribute('data-pin-id'));
+                    const nextPinned = pinBtn.getAttribute('data-pin-next') === 'true';
+                    togglePin(id, nextPinned);
+                    return;
+                }
+                const delBtn = e.target.closest('[data-delete-id]');
+                if (delBtn) {
+                    const id = Number(delBtn.getAttribute('data-delete-id'));
+                    deleteNewsItem(id);
+                }
+            });
+
+            loadNews(1);
+        }
+
+        function selectTag(tag) {
+            currentTag = tag;
+            document.querySelectorAll('#tagChips .tag-chip').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-tag') === tag);
+            });
+            loadNews(1);
+        }
+
+        function applyFilters() {
+            loadNews(1);
+        }
+
+        function resetFilters() {
+            currentTag = '';
+            document.querySelectorAll('#tagChips .tag-chip').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-tag') === '');
+            });
+            document.getElementById('teamFilter').value = '';
+            document.getElementById('searchInput').value = '';
+            loadNews(1);
+        }
+
+        async function loadNews(page) {
+            if (page) currentPage = page;
+            const container = document.getElementById('newsContainer');
+            container.innerHTML = '<div class="loader"></div>';
+
+            const params = {
+                page: currentPage,
+                limit: PAGE_LIMIT,
+                team: document.getElementById('teamFilter').value,
+                tag: currentTag,
+                search: document.getElementById('searchInput').value.trim()
+            };
+
+            try {
+                const res = await API.getNews(params);
+                const items = (res && res.data) || [];
+                const meta = (res && res.pagination) || {};
+                document.getElementById('newsSummary').textContent =
+                    typeof meta.total === 'number' ? `Найдено новостей: ${meta.total}` : '';
+                renderNews(items);
+                renderPagination(meta.total_pages || 1);
+            } catch (err) {
+                container.innerHTML = `<div class="no-data"><i class="fas fa-exclamation-triangle"></i><p>${escapeHtml(err.message)}</p></div>`;
+                document.getElementById('pagination').innerHTML = '';
+            }
+        }
+
+        function renderNews(items) {
+            const container = document.getElementById('newsContainer');
+            if (!items || items.length === 0) {
+                container.innerHTML = '<div class="no-data"><i class="fas fa-newspaper"></i><p>По выбранным фильтрам новостей пока нет.</p></div>';
+                return;
+            }
+
+            const canWrite = Auth.canWriteNews();
+            const canManage = Auth.canManageNews();
+
+            const cards = items.map(n => {
+                const safeUrl = safeHttpUrl(n.url);
+                const safeImg = safeHttpUrl(n.image_url);
+                const titleHtml = safeUrl
+                    ? `<a href="${escapeAttr(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(n.title)}</a>`
+                    : escapeHtml(n.title);
+
+                const teamsHtml = (n.teams || []).map(renderTeamBadge).join('');
+                const tagsHtml = (n.tags || []).map(renderTagBadge).join('');
+                const pinnedBadge = n.is_pinned
+                    ? '<span class="news-pin-pill"><i class="fas fa-thumbtack"></i> Закреплено</span>'
+                    : '';
+                const sourceClass = n.is_manual ? 'news-source-badge manual' : 'news-source-badge';
+                const sourceIcon = n.is_manual ? 'fa-pen-nib' : 'fa-rss';
+
+                const pinBtnHtml = canWrite
+                    ? `<button type="button" class="news-icon-btn ${n.is_pinned ? 'pinned' : ''}" data-pin-id="${n.id}" data-pin-next="${!n.is_pinned}" title="${n.is_pinned ? 'Открепить' : 'Закрепить'}">
+                            <i class="fas fa-thumbtack"></i> ${n.is_pinned ? 'Открепить' : 'Закрепить'}
+                       </button>`
+                    : '';
+
+                const deleteBtnHtml = canManage
+                    ? `<button type="button" class="news-icon-btn danger" data-delete-id="${n.id}" title="Удалить новость">
+                            <i class="fas fa-trash"></i>
+                       </button>`
+                    : '';
+
+                const readLinkHtml = safeUrl
+                    ? `<a class="news-read-link" href="${escapeAttr(safeUrl)}" target="_blank" rel="noopener noreferrer">Источник <i class="fas fa-arrow-up-right-from-square"></i></a>`
+                    : '<span style="color:var(--text3);font-size:0.8rem">Редакционная заметка</span>';
+
+                return `<article class="news-card ${n.is_pinned ? 'is-pinned' : ''}">
+                    ${safeImg ? `<img class="news-card-image" src="${escapeAttr(safeImg)}" alt="${escapeAttr(n.title)}" loading="lazy" onerror="this.remove()">` : ''}
+                    <div class="news-card-body">
+                        <div class="news-card-meta">
+                            <div class="news-meta-left">
+                                <span class="${sourceClass}"><i class="fas ${sourceIcon}"></i> ${escapeHtml(n.source)}</span>
+                                ${pinnedBadge}
+                            </div>
+                            <time>${formatDate(n.published_at)}</time>
+                        </div>
+                        <h3 class="news-card-title">${titleHtml}</h3>
+                        <p class="news-card-summary">${escapeHtml(n.summary)}</p>
+                        ${teamsHtml ? `<div class="news-badges-row">${teamsHtml}</div>` : ''}
+                        ${tagsHtml ? `<div class="news-badges-row">${tagsHtml}</div>` : ''}
+                        <div class="news-card-footer">
+                            ${readLinkHtml}
+                            <div class="news-card-actions">${pinBtnHtml}${deleteBtnHtml}</div>
+                        </div>
+                    </div>
+                </article>`;
+            }).join('');
+
+            container.innerHTML = `<div class="news-grid">${cards}</div>`;
+        }
+
+        function renderPagination(totalPages) {
+            const p = document.getElementById('pagination');
+            if (totalPages <= 1) { p.innerHTML = ''; return; }
+            let html = `<button ${currentPage <= 1 ? 'disabled' : ''} onclick="loadNews(${currentPage - 1})"><i class="fas fa-chevron-left"></i></button>`;
+            html += `<span class="page-info">Страница ${currentPage} из ${totalPages}</span>`;
+            html += `<button ${currentPage >= totalPages ? 'disabled' : ''} onclick="loadNews(${currentPage + 1})"><i class="fas fa-chevron-right"></i></button>`;
+            p.innerHTML = html;
+        }
+
+        function openNoteModal() {
+            document.getElementById('noteForm').reset();
+            document.getElementById('noteSource').value = 'Редакция';
+            document.getElementById('noteModal').classList.add('active');
+        }
+
+        function closeNoteModal() {
+            document.getElementById('noteModal').classList.remove('active');
+        }
+
+        async function handleNoteSubmit(e) {
+            e.preventDefault();
+            const btn = document.getElementById('noteSubmitBtn');
+            btn.disabled = true;
+
+            const teamSelect = document.getElementById('noteTeams');
+            const selectedTeams = Array.from(teamSelect.selectedOptions).map(o => o.value);
+            const selectedTags = Array.from(document.querySelectorAll('input[name="noteTag"]:checked')).map(el => el.value);
+
+            const payload = {
+                title: document.getElementById('noteTitle').value.trim(),
+                summary: document.getElementById('noteSummary').value.trim(),
+                source: document.getElementById('noteSource').value.trim() || 'Редакция',
+                url: document.getElementById('noteUrl').value.trim(),
+                teams: selectedTeams,
+                tags: selectedTags,
+                is_pinned: document.getElementById('notePinned').checked
+            };
+
+            try {
+                await API.createNews(payload);
+                showToast('Аналитическая заметка добавлена', 'success');
+                closeNoteModal();
+                loadNews(1);
+            } catch (err) {
+                showToast(err.message, 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function togglePin(id, pinned) {
+            try {
+                await API.pinNews(id, pinned);
+                showToast(pinned ? 'Новость закреплена' : 'Новость откреплена', 'success');
+                loadNews(currentPage);
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
+        async function deleteNewsItem(id) {
+            if (!confirm('Удалить новость #' + id + '?')) return;
+            try {
+                await API.deleteNews(id);
+                showToast('Новость удалена', 'success');
+                loadNews(currentPage);
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
+        async function syncRSS() {
+            const btn = document.getElementById('syncRssBtn');
+            if (!btn) return;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-sync-alt fa-spin"></i> Синхронизация...';
+            try {
+                const res = await API.syncNews();
+                showToast(`RSS обновлён: добавлено ${res.added}, проверено ${res.checked}`, 'success');
+                loadNews(1);
+            } catch (err) {
+                showToast(err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-sync-alt"></i> Обновить RSS';
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>

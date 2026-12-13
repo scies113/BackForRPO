@@ -743,3 +743,101 @@ ul{list-style:none}
 .tooltip-team-row:last-child { border-bottom: none; }
 .tooltip-ml-name { font-weight: 700; color: var(--primary-light); }
 .tooltip-full-name { color: var(--text2); text-align: right; }
+
+/* ─────── Уровни важности матчей АПЛ (Level 1 / 2 / 3) ─────── */
+.level-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+.level-badge.level-1 {
+    background: rgba(148, 163, 184, 0.14);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+}
+.level-badge.level-2 {
+    background: rgba(250, 204, 21, 0.14);
+    color: #fde047;
+    border: 1px solid rgba(250, 204, 21, 0.35);
+}
+.level-badge.level-3 {
+    background: rgba(239, 68, 68, 0.18);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    box-shadow: 0 0 12px rgba(239, 68, 68, 0.18);
+}
+.match-event-label {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.78rem;
+    color: var(--text2);
+}
+.predict-level-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 8px 0 4px;
+}
+
+/* ─────── Панель Telegram-бота ─────── */
+.tg-panel {
+    margin-top: 28px;
+    padding: 24px 28px;
+    background: var(--surface, rgba(255,255,255,0.03));
+    border: 1px solid var(--border2, rgba(255,255,255,0.08));
+    border-radius: var(--radius-lg, 16px);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.tg-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+.tg-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.tg-panel-title i {
+    font-size: 1.7rem;
+    color: #38bdf8;
+}
+.tg-panel-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.tg-link-box {
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+.tg-link-box code {
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(0,0,0,0.35);
+    color: #7dd3fc;
+    font-weight: 700;
+}
+.btn-telegram {
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    color: #fff;
+    border: none;
+}
+.btn-telegram:hover {
+    filter: brightness(1.08);
+}
