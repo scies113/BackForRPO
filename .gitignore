@@ -142,6 +142,8 @@ venv.bak/
 !docs/KR3/build/
 !docs/KR3/build/*.py
 !docs/KR3/build/*.ps1
+!docs/KR4/build/
+!docs/KR4/build/*.py
 docs/KR3/build/preview_pages/
 docs/KR3/build/*.pdf
 .pytest_cache/
