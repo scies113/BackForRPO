@@ -26,6 +26,18 @@ function escapeAttr(value) {
     return escapeHtml(value);
 }
 
+/** Пропускает только безопасные http/https URL (защита от javascript: в href/src). */
+function safeHttpUrl(value) {
+    if (!value) return '';
+    try {
+        const u = new URL(String(value), window.location.origin);
+        if (u.protocol === 'http:' || u.protocol === 'https:') {
+            return u.href;
+        }
+    } catch {}
+    return '';
+}
+
 // ─────── Toast-уведомления ───────
 function showToast(message, type = 'success') {
     const icons = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle' };

@@ -31,6 +31,14 @@ type AuditQuery struct {
 	DateTo   *time.Time
 }
 
+// NewsQuery — фильтр выборки новостей АПЛ.
+type NewsQuery struct {
+	ListOptions
+	Team   string
+	Tag    string
+	Search string
+}
+
 // MatchRepository — хранилище матчей.
 type MatchRepository interface {
 	Create(ctx context.Context, match *model.Match) error
@@ -68,4 +76,18 @@ type SessionRepository interface {
 	GetByTokenID(ctx context.Context, tokenID string) (*model.Session, error)
 	Revoke(ctx context.Context, tokenID string, at time.Time) error
 	RevokeAllForUser(ctx context.Context, userID uint, at time.Time) error
+}
+
+// NewsRepository — хранилище новостей АПЛ.
+type NewsRepository interface {
+	Create(ctx context.Context, item *model.News) error
+	// CreateBatchIgnoreConflict вставляет новости с ON CONFLICT (url) DO NOTHING
+	// и возвращает только фактически вставленные записи.
+	CreateBatchIgnoreConflict(ctx context.Context, items []model.News) ([]model.News, error)
+	GetByID(ctx context.Context, id uint) (*model.News, error)
+	List(ctx context.Context, q NewsQuery) ([]model.News, int64, error)
+	ListByTeams(ctx context.Context, teams []string, limit int) ([]model.News, error)
+	SetPinned(ctx context.Context, id uint, pinned bool) (*model.News, error)
+	Delete(ctx context.Context, id uint) error
+	Count(ctx context.Context) (int64, error)
 }

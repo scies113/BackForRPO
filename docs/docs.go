@@ -15,14 +15,14 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/api/admin/register": {
+        "/api/admin/users": {
             "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Регистрация пользователя с указанной ролью (только для администратора)",
+                "description": "Создаёт учётную запись с указанной ролью. Доступно только admin.\nТокен и cookie не выдаются: администратор создаёт пользователя, а не входит под ним.",
                 "consumes": [
                     "application/json"
                 ],
@@ -30,9 +30,9 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "auth"
+                    "admin"
                 ],
-                "summary": "Регистрация пользователя с ролью (админ)",
+                "summary": "Создание пользователя с ролью",
                 "parameters": [
                     {
                         "description": "Данные пользователя с ролью",
@@ -40,44 +40,33 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/dto.AdminRegisterRequest"
                         }
                     }
                 ],
                 "responses": {
                     "201": {
-                        "description": "Пользователь зарегистрирован",
+                        "description": "Created",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/dto.UserResponse"
                         }
                     },
                     "400": {
-                        "description": "Ошибка валидации",
+                        "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "401": {
-                        "description": "Не авторизован",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     },
                     "403": {
-                        "description": "Недостаточно прав",
+                        "description": "Forbidden",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     },
                     "409": {
-                        "description": "Пользователь уже существует",
+                        "description": "Conflict",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     }
                 }
@@ -90,39 +79,36 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Получение записей журнала аудита с фильтрацией и пагинацией (только для admin)",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "Постраничный журнал действий с фильтрацией. Доступно только admin.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "audit"
                 ],
-                "summary": "Получение журнала аудита",
+                "summary": "Журнал аудита",
                 "parameters": [
                     {
-                        "type": "string",
+                        "type": "integer",
                         "description": "Фильтр по ID пользователя",
                         "name": "user_id",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Фильтр по действию (CREATE, UPDATE, DELETE, LOGIN, PREDICT)",
+                        "description": "Фильтр по действию (CREATE, UPDATE, DELETE, LOGIN, PREDICT, ...)",
                         "name": "action",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Дата начала (формат: 2006-01-02)",
+                        "description": "Дата с (YYYY-MM-DD)",
                         "name": "date_from",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Дата окончания (формат: 2006-01-02)",
+                        "description": "Дата по (YYYY-MM-DD)",
                         "name": "date_to",
                         "in": "query"
                     },
@@ -136,7 +122,7 @@ const docTemplate = `{
                     {
                         "type": "integer",
                         "default": 50,
-                        "description": "Количество записей на странице",
+                        "description": "Размер страницы (1..200)",
                         "name": "limit",
                         "in": "query"
                     }
@@ -145,28 +131,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/BackendFootball_internal_service.AuditResponse"
+                            "$ref": "#/definitions/dto.AuditListResponse"
                         }
                     },
-                    "401": {
-                        "description": "Unauthorized",
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     }
                 }
@@ -174,7 +151,7 @@ const docTemplate = `{
         },
         "/api/login": {
             "post": {
-                "description": "Аутентификация пользователя по email и паролю",
+                "description": "Проверяет учётные данные, выдаёт токен и устанавливает HttpOnly cookie",
                 "consumes": [
                     "application/json"
                 ],
@@ -192,30 +169,33 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/dto.LoginRequest"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Токен авторизации",
+                        "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/dto.AuthResponse"
                         }
                     },
                     "400": {
-                        "description": "Ошибка валидации",
+                        "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     },
                     "401": {
-                        "description": "Неверные учётные данные",
+                        "description": "Unauthorized",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     }
                 }
@@ -223,7 +203,12 @@ const docTemplate = `{
         },
         "/api/logout": {
             "post": {
-                "description": "Удаление JWT cookie для деавторизации",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Отзывает текущую сессию на сервере и удаляет cookie",
                 "produces": [
                     "application/json"
                 ],
@@ -233,10 +218,12 @@ const docTemplate = `{
                 "summary": "Выход из системы",
                 "responses": {
                     "200": {
-                        "description": "Выход выполнен",
+                        "description": "OK",
                         "schema": {
                             "type": "object",
-                            "additionalProperties": true
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -249,36 +236,65 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Получение списка всех матчей с прогнозами",
+                "description": "Постраничный список матчей с фильтрацией по команде, датам и признаку «предстоящие»",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "matches"
                 ],
-                "summary": "Получение всех матчей",
+                "summary": "Список матчей",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Номер страницы",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Размер страницы (1..100)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Название команды (дома или в гостях)",
+                        "name": "team",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Дата с (YYYY-MM-DD)",
+                        "name": "date_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Дата по (YYYY-MM-DD)",
+                        "name": "date_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Только предстоящие матчи",
+                        "name": "upcoming",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "Список матчей",
+                        "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/BackendFootball_internal_model.Match"
-                            }
+                            "$ref": "#/definitions/dto.MatchListResponse"
                         }
                     },
-                    "401": {
-                        "description": "Не авторизован",
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "500": {
-                        "description": "Внутренняя ошибка",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     }
                 }
@@ -289,7 +305,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Создание нового матча (доступно: admin, operator)",
+                "description": "Создаёт матч. Доступно ролям admin, operator, analyst.",
                 "consumes": [
                     "application/json"
                 ],
@@ -307,44 +323,27 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/BackendFootball_internal_model.Match"
+                            "$ref": "#/definitions/dto.CreateMatchRequest"
                         }
                     }
                 ],
                 "responses": {
                     "201": {
-                        "description": "Матч создан",
+                        "description": "Created",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/dto.MatchResponse"
                         }
                     },
                     "400": {
-                        "description": "Ошибка валидации",
+                        "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "401": {
-                        "description": "Не авторизован",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     },
                     "403": {
-                        "description": "Недостаточно прав",
+                        "description": "Forbidden",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "500": {
-                        "description": "Внутренняя ошибка",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     }
                 }
@@ -357,14 +356,13 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Получение информации о конкретном матче по его ID",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "matches"
                 ],
-                "summary": "Получение матча по ID",
+                "summary": "Матч по идентификатору",
                 "parameters": [
                     {
                         "type": "integer",
@@ -376,30 +374,15 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Данные матча",
+                        "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/BackendFootball_internal_model.Match"
-                        }
-                    },
-                    "400": {
-                        "description": "Некорректный ID",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "401": {
-                        "description": "Не авторизован",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/dto.MatchResponse"
                         }
                     },
                     "404": {
-                        "description": "Матч не найден",
+                        "description": "Not Found",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     }
                 }
@@ -410,7 +393,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Обновление данных матча по ID (доступно: admin, operator)",
+                "description": "Изменяет матч. Доступно ролям admin, operator, analyst.",
                 "consumes": [
                     "application/json"
                 ],
@@ -430,49 +413,32 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Обновлённые данные матча",
+                        "description": "Новые данные матча",
                         "name": "input",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/BackendFootball_internal_model.Match"
+                            "$ref": "#/definitions/dto.UpdateMatchRequest"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Матч обновлён",
+                        "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/dto.MatchResponse"
                         }
                     },
                     "400": {
-                        "description": "Ошибка валидации",
+                        "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "401": {
-                        "description": "Не авторизован",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "403": {
-                        "description": "Недостаточно прав",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     },
                     "404": {
-                        "description": "Матч не найден",
+                        "description": "Not Found",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     }
                 }
@@ -483,7 +449,6 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Удаление матча по ID (доступно: admin, operator)",
                 "produces": [
                     "application/json"
                 ],
@@ -502,38 +467,74 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Матч удалён",
+                        "description": "OK",
                         "schema": {
                             "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "400": {
-                        "description": "Некорректный ID",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "401": {
-                        "description": "Не авторизован",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "403": {
-                        "description": "Недостаточно прав",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
                     "404": {
-                        "description": "Матч не найден",
+                        "description": "Not Found",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/matches/{id}/news": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Возвращает последние 5–10 новостей, в командах которых упоминаются хозяева или гости указанного матча.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "news"
+                ],
+                "summary": "Новости по командам матча",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID матча",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "default": 8,
+                        "description": "Количество новостей (1..20)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.NewsResponse"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     }
                 }
@@ -546,27 +547,348 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Возвращает данные авторизованного пользователя из JWT",
+                "description": "Возвращает данные пользователя по идентификатору из токена",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "auth"
                 ],
-                "summary": "Получение профиля текущего пользователя",
+                "summary": "Профиль текущего пользователя",
                 "responses": {
                     "200": {
-                        "description": "Профиль пользователя",
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.UserResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/news": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Постраничный список новостей с фильтрами по команде, тегу и текстовому поиску. Закреплённые новости выводятся первыми.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "news"
+                ],
+                "summary": "Список новостей АПЛ",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Номер страницы",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Размер страницы (1..100)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Название команды АПЛ (например, Arsenal)",
+                        "name": "team",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Тег (injury, suspension, transfer, match, general)",
+                        "name": "tag",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Поиск по заголовку и описанию",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.NewsListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Ручное добавление аналитической заметки. Доступно ролям admin, operator, analyst.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "news"
+                ],
+                "summary": "Создание аналитической заметки",
+                "parameters": [
+                    {
+                        "description": "Данные заметки",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateNewsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.NewsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/news/sync": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Запускает немедленный опрос настроенных RSS-лент АПЛ и возвращает число добавленных и проверенных записей. Доступно ролям admin, operator.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "news"
+                ],
+                "summary": "Принудительная синхронизация RSS",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.NewsSyncResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/news/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Возвращает одну новость АПЛ по её ID.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "news"
+                ],
+                "summary": "Новость по идентификатору",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID новости",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.NewsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Удаляет новость по ID. Доступно ролям admin, operator.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "news"
+                ],
+                "summary": "Удаление новости",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID новости",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
                         }
                     },
-                    "401": {
-                        "description": "Не авторизован",
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/news/{id}/pin": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Изменяет статус закрепления новости (при пустом теле переключает текущее значение). Доступно ролям admin, operator, analyst.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "news"
+                ],
+                "summary": "Закрепить или открепить новость",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID новости",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Явный флаг закрепления",
+                        "name": "input",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/dto.PinNewsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.NewsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     }
                 }
@@ -579,14 +901,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Получение прогноза результата матча от модуля ИИ (доступно: admin, operator, analyst)",
+                "description": "Возвращает вероятности исходов. Результат кэшируется в БД.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "predictions"
                 ],
-                "summary": "Получение прогноза ИИ",
+                "summary": "Прогноз исхода матча",
                 "parameters": [
                     {
                         "type": "integer",
@@ -598,38 +920,27 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Прогноз матча",
+                        "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/dto.PredictionResultResponse"
                         }
                     },
                     "400": {
-                        "description": "Некорректный ID",
+                        "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "401": {
-                        "description": "Не авторизован",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "403": {
-                        "description": "Недостаточно прав",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     },
                     "404": {
-                        "description": "Матч не найден",
+                        "description": "Not Found",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     }
                 }
@@ -637,7 +948,7 @@ const docTemplate = `{
         },
         "/api/register": {
             "post": {
-                "description": "Регистрация нового пользователя с ролью по умолчанию (user)",
+                "description": "Создаёт пользователя с ролью user и выдаёт токен",
                 "consumes": [
                     "application/json"
                 ],
@@ -655,30 +966,27 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/dto.RegisterRequest"
                         }
                     }
                 ],
                 "responses": {
                     "201": {
-                        "description": "Пользователь зарегистрирован",
+                        "description": "Created",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/dto.AuthResponse"
                         }
                     },
                     "400": {
-                        "description": "Ошибка валидации",
+                        "description": "Bad Request",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     },
                     "409": {
-                        "description": "Пользователь уже существует",
+                        "description": "Conflict",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/apperrors.AppError"
                         }
                     }
                 }
@@ -686,71 +994,285 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "BackendFootball_internal_model.AuditLog": {
+        "apperrors.AppError": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "$ref": "#/definitions/apperrors.Code"
+                },
+                "details": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "integer"
+                }
+            }
+        },
+        "apperrors.Code": {
+            "type": "string",
+            "enum": [
+                "INTERNAL_ERROR",
+                "INVALID_INPUT",
+                "UNAUTHORIZED",
+                "FORBIDDEN",
+                "NOT_FOUND",
+                "TOO_MANY_REQUESTS",
+                "INVALID_CREDENTIALS",
+                "TOKEN_REQUIRED",
+                "TOKEN_INVALID",
+                "TOKEN_REVOKED",
+                "MATCH_NOT_FOUND",
+                "SAME_TEAMS",
+                "INVALID_DATE",
+                "USER_NOT_FOUND",
+                "USER_EXISTS",
+                "INVALID_ROLE",
+                "PREDICTION_ERROR",
+                "PREDICTION_FAILED",
+                "NEWS_NOT_FOUND",
+                "NEWS_EXISTS"
+            ],
+            "x-enum-varnames": [
+                "InternalError",
+                "InvalidInput",
+                "Unauthorized",
+                "Forbidden",
+                "NotFound",
+                "TooManyRequests",
+                "InvalidCredentials",
+                "TokenRequired",
+                "TokenInvalid",
+                "TokenRevoked",
+                "MatchNotFound",
+                "SameTeams",
+                "InvalidDate",
+                "UserNotFound",
+                "UserExists",
+                "InvalidRole",
+                "PredictionError",
+                "PredictionFailed",
+                "NewsNotFound",
+                "NewsExists"
+            ]
+        },
+        "dto.AdminRegisterRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "password",
+                "role",
+                "username"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "password": {
+                    "type": "string",
+                    "maxLength": 72,
+                    "minLength": 8
+                },
+                "role": {
+                    "type": "string",
+                    "enum": [
+                        "admin",
+                        "operator",
+                        "analyst",
+                        "user"
+                    ]
+                },
+                "username": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "minLength": 3
+                }
+            }
+        },
+        "dto.AuditListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AuditLogResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/dto.Pagination"
+                }
+            }
+        },
+        "dto.AuditLogResponse": {
             "type": "object",
             "properties": {
                 "action": {
-                    "description": "CREATE, UPDATE, DELETE, LOGIN",
                     "type": "string"
                 },
-                "createdAt": {
+                "detail": {
                     "type": "string"
                 },
-                "deletedAt": {
-                    "$ref": "#/definitions/gorm.DeletedAt"
-                },
-                "entity": {
-                    "description": "Match, User",
-                    "type": "string"
-                },
-                "entityID": {
+                "entity_id": {
                     "type": "integer"
+                },
+                "entity_type": {
+                    "type": "string"
                 },
                 "id": {
                     "type": "integer"
                 },
+                "ip": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                },
                 "timestamp": {
                     "type": "string"
                 },
-                "updatedAt": {
+                "user_agent": {
                     "type": "string"
                 },
-                "userID": {
+                "user_id": {
                     "type": "integer"
                 },
-                "userName": {
-                    "description": "Дублируем имя на случай удаления пользователя",
+                "user_name": {
                     "type": "string"
                 }
             }
         },
-        "BackendFootball_internal_model.Match": {
+        "dto.AuthResponse": {
             "type": "object",
             "properties": {
-                "away_score": {
-                    "type": "integer"
+                "expires_at": {
+                    "type": "string"
                 },
+                "token": {
+                    "type": "string"
+                },
+                "user": {
+                    "$ref": "#/definitions/dto.UserResponse"
+                }
+            }
+        },
+        "dto.CreateMatchRequest": {
+            "type": "object",
+            "required": [
+                "away_team",
+                "home_team",
+                "match_date"
+            ],
+            "properties": {
+                "away_team": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 2
+                },
+                "home_team": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 2
+                },
+                "match_date": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.CreateNewsRequest": {
+            "type": "object",
+            "required": [
+                "summary",
+                "title"
+            ],
+            "properties": {
+                "image_url": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "is_pinned": {
+                    "type": "boolean"
+                },
+                "published_at": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "summary": {
+                    "type": "string",
+                    "maxLength": 4000,
+                    "minLength": 3
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "teams": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "minLength": 3
+                },
+                "url": {
+                    "type": "string",
+                    "maxLength": 1000
+                }
+            }
+        },
+        "dto.LoginRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "password"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.MatchListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.MatchResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/dto.Pagination"
+                }
+            }
+        },
+        "dto.MatchResponse": {
+            "type": "object",
+            "properties": {
                 "away_team": {
                     "type": "string"
                 },
-                "away_team_id": {
-                    "type": "integer"
-                },
-                "createdAt": {
+                "created_at": {
                     "type": "string"
-                },
-                "deletedAt": {
-                    "$ref": "#/definitions/gorm.DeletedAt"
-                },
-                "home_score": {
-                    "type": "integer"
                 },
                 "home_team": {
-                    "description": "Для упрощения пока строкой",
                     "type": "string"
-                },
-                "home_team_id": {
-                    "type": "integer"
                 },
                 "id": {
                     "type": "integer"
@@ -759,67 +1281,88 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "prediction": {
-                    "description": "Связь 1 к 1 с прогнозом",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/BackendFootball_internal_model.Prediction"
-                        }
-                    ]
-                },
-                "status": {
-                    "description": "scheduled, finished",
-                    "type": "string"
-                },
-                "updatedAt": {
-                    "type": "string"
+                    "$ref": "#/definitions/dto.PredictionResponse"
                 }
             }
         },
-        "BackendFootball_internal_model.Prediction": {
-            "type": "object",
-            "properties": {
-                "away_win_prob": {
-                    "description": "Вероятность победы гостей %",
-                    "type": "number"
-                },
-                "createdAt": {
-                    "type": "string"
-                },
-                "deletedAt": {
-                    "$ref": "#/definitions/gorm.DeletedAt"
-                },
-                "draw_prob": {
-                    "description": "Вероятность ничьей %",
-                    "type": "number"
-                },
-                "home_win_prob": {
-                    "description": "Вероятность победы хозяев %",
-                    "type": "number"
-                },
-                "id": {
-                    "type": "integer"
-                },
-                "is_accurate": {
-                    "description": "Сбылся ли прогноз (заполняется позже)",
-                    "type": "boolean"
-                },
-                "match_id": {
-                    "type": "integer"
-                },
-                "updatedAt": {
-                    "type": "string"
-                }
-            }
-        },
-        "BackendFootball_internal_service.AuditResponse": {
+        "dto.NewsListResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/BackendFootball_internal_model.AuditLog"
+                        "$ref": "#/definitions/dto.NewsResponse"
                     }
                 },
+                "pagination": {
+                    "$ref": "#/definitions/dto.Pagination"
+                }
+            }
+        },
+        "dto.NewsResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "is_manual": {
+                    "type": "boolean"
+                },
+                "is_pinned": {
+                    "type": "boolean"
+                },
+                "published_at": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "summary": {
+                    "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "teams": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.NewsSyncResponse": {
+            "type": "object",
+            "properties": {
+                "added": {
+                    "type": "integer"
+                },
+                "checked": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.Pagination": {
+            "type": "object",
+            "properties": {
                 "limit": {
                     "type": "integer"
                 },
@@ -834,15 +1377,115 @@ const docTemplate = `{
                 }
             }
         },
-        "gorm.DeletedAt": {
+        "dto.PinNewsRequest": {
             "type": "object",
             "properties": {
-                "time": {
+                "is_pinned": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "dto.PredictionResponse": {
+            "type": "object",
+            "properties": {
+                "away_win_prob": {
+                    "type": "number"
+                },
+                "created_at": {
                     "type": "string"
                 },
-                "valid": {
-                    "description": "Valid is true if Time is not NULL",
+                "draw_prob": {
+                    "type": "number"
+                },
+                "home_win_prob": {
+                    "type": "number"
+                },
+                "is_accurate": {
                     "type": "boolean"
+                },
+                "match_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.PredictionResultResponse": {
+            "type": "object",
+            "properties": {
+                "generated_at": {
+                    "type": "string"
+                },
+                "match_id": {
+                    "type": "integer"
+                },
+                "model_version": {
+                    "type": "string"
+                },
+                "prediction": {
+                    "$ref": "#/definitions/dto.PredictionResponse"
+                }
+            }
+        },
+        "dto.RegisterRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "password",
+                "username"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "password": {
+                    "type": "string",
+                    "maxLength": 72,
+                    "minLength": 8
+                },
+                "username": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "minLength": 3
+                }
+            }
+        },
+        "dto.UpdateMatchRequest": {
+            "type": "object",
+            "required": [
+                "away_team",
+                "home_team",
+                "match_date"
+            ],
+            "properties": {
+                "away_team": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 2
+                },
+                "home_team": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 2
+                },
+                "match_date": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.UserResponse": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
                 }
             }
         }
@@ -858,12 +1501,12 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "2.0",
+	Version:          "3.0",
 	Host:             "localhost:8080",
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "Football Stats API",
-	Description:      "REST API для веб-приложения \"Футбол - статистика матчей\"",
+	Description:      "REST API сервиса статистики и прогнозирования футбольных матчей.\nАутентификация: JWT в заголовке Authorization либо в HttpOnly cookie token.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

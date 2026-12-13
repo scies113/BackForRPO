@@ -74,6 +74,7 @@ func AutoMigrate(db *gorm.DB) error {
 		&model.Prediction{},
 		&model.AuditLog{},
 		&model.Session{},
+		&model.News{},
 	); err != nil {
 		return fmt.Errorf("automigrate: %w", err)
 	}

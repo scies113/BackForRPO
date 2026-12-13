@@ -40,6 +40,7 @@ type Config struct {
 	CORS   CORSConfig
 	Rate   RateLimitConfig
 	Log    LogConfig
+	News   NewsConfig
 }
 
 // HTTPConfig — параметры HTTP-сервера.
@@ -127,6 +128,20 @@ type RateLimitConfig struct {
 // LogConfig — параметры логирования.
 type LogConfig struct {
 	Level string
+}
+
+// NewsConfig — параметры RSS-агрегатора новостей АПЛ.
+type NewsConfig struct {
+	RSSFeeds     []string
+	SyncInterval time.Duration
+	FetchTimeout time.Duration
+}
+
+// DefaultNewsRSSFeeds — ленты по умолчанию, если NEWS_RSS_FEEDS не задан в окружении.
+var DefaultNewsRSSFeeds = []string{
+	"https://www.championat.com/rss/news/football/",
+	"https://www.sports.ru/rss/rubric.xml?s=208",
+	"https://feeds.bbci.co.uk/sport/football/rss.xml",
 }
 
 // IsProduction сообщает, запущено ли приложение в боевом окружении.
@@ -226,6 +241,24 @@ func Load() (*Config, error) {
 
 	cfg.Log = LogConfig{Level: getenv("LOG_LEVEL", "info")}
 
+	newsSyncInterval, err := getDuration("NEWS_SYNC_INTERVAL", 15*time.Minute)
+	if err != nil {
+		return nil, err
+	}
+	newsFetchTimeout, err := getDuration("NEWS_FETCH_TIMEOUT", 10*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	feeds := splitAndTrim(os.Getenv("NEWS_RSS_FEEDS"))
+	if len(feeds) == 0 {
+		feeds = append([]string(nil), DefaultNewsRSSFeeds...)
+	}
+	cfg.News = NewsConfig{
+		RSSFeeds:     feeds,
+		SyncInterval: newsSyncInterval,
+		FetchTimeout: newsFetchTimeout,
+	}
+
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -292,6 +325,19 @@ func (c *Config) Validate() error {
 		}
 		if c.Rate.Burst < 1 {
 			problems = append(problems, "RATE_LIMIT_BURST должен быть не меньше 1")
+		}
+	}
+
+	if c.News.SyncInterval <= 0 {
+		problems = append(problems, "NEWS_SYNC_INTERVAL должен быть положительным")
+	}
+	if c.News.FetchTimeout <= 0 {
+		problems = append(problems, "NEWS_FETCH_TIMEOUT должен быть положительным")
+	}
+	for _, feedURL := range c.News.RSSFeeds {
+		u, err := url.ParseRequestURI(feedURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			problems = append(problems, fmt.Sprintf("NEWS_RSS_FEEDS содержит невалидный URL %q", feedURL))
 		}
 	}
 

@@ -43,6 +43,12 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.ML.URL == "" {
 		t.Error("URL ML-сервиса должен иметь значение по умолчанию")
 	}
+	if len(cfg.News.RSSFeeds) == 0 {
+		t.Error("список RSS-лент новостей должен иметь значения по умолчанию")
+	}
+	if cfg.News.SyncInterval.Minutes() != 15 {
+		t.Errorf("интервал синхронизации новостей по умолчанию 15m, получено %v", cfg.News.SyncInterval)
+	}
 }
 
 func TestValidate_RejectsUnsafeConfig(t *testing.T) {
@@ -113,6 +119,16 @@ func TestValidate_RejectsUnsafeConfig(t *testing.T) {
 			name:      "неизвестное окружение",
 			mutate:    func(t *testing.T) { t.Setenv("APP_ENV", "staging") },
 			wantInErr: "APP_ENV",
+		},
+		{
+			name:      "невалидный URL в NEWS_RSS_FEEDS",
+			mutate:    func(t *testing.T) { t.Setenv("NEWS_RSS_FEEDS", "not-a-valid-url") },
+			wantInErr: "NEWS_RSS_FEEDS",
+		},
+		{
+			name:      "неположительный NEWS_SYNC_INTERVAL",
+			mutate:    func(t *testing.T) { t.Setenv("NEWS_SYNC_INTERVAL", "-5m") },
+			wantInErr: "NEWS_SYNC_INTERVAL",
 		},
 	}
 

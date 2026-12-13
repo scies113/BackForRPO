@@ -130,3 +130,39 @@ func TestActor(t *testing.T) {
 		t.Error("идентифицированный актор не должен считаться пустым")
 	}
 }
+
+func TestNewsDTO(t *testing.T) {
+	f := NewsFilter{Page: 0, Limit: 500}
+	f.Normalize()
+	if f.Page != 1 || f.Limit != 100 || f.Offset() != 0 {
+		t.Errorf("NewsFilter.Normalize: получено %+v", f)
+	}
+
+	link := "https://example.com/news/1"
+	uid := uint(3)
+	n := &model.News{
+		ID:          7,
+		Title:       "Новость АПЛ",
+		Summary:     "Краткое содержание",
+		URL:         &link,
+		Source:      "Чемпионат",
+		PublishedAt: time.Now(),
+		Teams:       model.StringSlice{"Arsenal"},
+		Tags:        model.StringSlice{"injury"},
+		IsPinned:    true,
+		IsManual:    true,
+		CreatedBy:   &uid,
+	}
+	resp := NewNewsResponse(n)
+	if resp.ID != 7 || resp.URL != link || !resp.IsPinned || len(resp.Teams) != 1 || resp.Teams[0] != "Arsenal" {
+		t.Errorf("NewNewsResponse исказил данные: %+v", resp)
+	}
+	if empty := NewNewsResponse(nil); empty.ID != 0 {
+		t.Errorf("NewNewsResponse(nil) должен вернуть пустую структуру: %+v", empty)
+	}
+
+	list := NewNewsListResponse([]model.News{*n}, 21, NewsFilter{Page: 1, Limit: 10})
+	if len(list.Data) != 1 || list.Pagination.TotalPages != 3 {
+		t.Errorf("NewNewsListResponse: %+v", list)
+	}
+}

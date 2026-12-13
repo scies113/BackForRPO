@@ -45,6 +45,10 @@ const (
 	// Ошибки прогноза.
 	PredictionError  Code = "PREDICTION_ERROR"
 	PredictionFailed Code = "PREDICTION_FAILED"
+
+	// Ошибки новостей.
+	NewsNotFound Code = "NEWS_NOT_FOUND"
+	NewsExists   Code = "NEWS_EXISTS"
 )
 
 // AppError — структурированная ошибка приложения.
@@ -108,6 +112,8 @@ var (
 	ErrUserExists         = New(UserExists, "Пользователь уже существует", http.StatusConflict)
 	ErrInvalidRole        = New(InvalidRole, "Неверная роль", http.StatusBadRequest)
 	ErrPredictionFailed   = New(PredictionFailed, "Не удалось получить прогноз", http.StatusBadGateway)
+	ErrNewsNotFound       = New(NewsNotFound, "Новость не найдена", http.StatusNotFound)
+	ErrNewsExists         = New(NewsExists, "Новость с таким URL уже существует", http.StatusConflict)
 )
 
 // RespondWithError отправляет клиенту структурированную ошибку.

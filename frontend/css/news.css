@@ -1,0 +1,533 @@
+/* ========================================
+   Football Stats — News Aggregator Styles
+   Тёмная тема KR3-CS, карточки новостей АПЛ, чипы тегов,
+   бейджи команд с SVG-логотипами и виджет новостей на /predict
+   ======================================== */
+
+.news-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 24px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+}
+
+.news-tag-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: var(--bg-hover);
+    border: 1px solid var(--border2);
+    color: var(--text2);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+    font-family: inherit;
+}
+
+.tag-chip:hover {
+    border-color: var(--primary);
+    color: var(--text);
+}
+
+.tag-chip.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #000;
+}
+
+.tag-chip[data-tag="injury"].active {
+    background: #ef4444;
+    border-color: #ef4444;
+    color: #fff;
+}
+
+.tag-chip[data-tag="suspension"].active {
+    background: #f59e0b;
+    border-color: #f59e0b;
+    color: #000;
+}
+
+.tag-chip[data-tag="transfer"].active {
+    background: #3b82f6;
+    border-color: #3b82f6;
+    color: #fff;
+}
+
+.tag-chip[data-tag="match"].active {
+    background: #10b981;
+    border-color: #10b981;
+    color: #000;
+}
+
+.news-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+}
+
+.news-filter-row select,
+.news-filter-row input[type="search"] {
+    padding: 10px 14px;
+    background: var(--bg);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.9rem;
+}
+
+.news-filter-row select {
+    min-width: 220px;
+}
+
+.news-filter-row input[type="search"] {
+    flex: 1 1 260px;
+}
+
+.news-filter-row select:focus,
+.news-filter-row input[type="search"]:focus {
+    outline: none;
+    border-color: var(--primary);
+}
+
+.news-summary-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+    color: var(--text2);
+    font-size: 0.9rem;
+}
+
+.news-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    gap: 20px;
+}
+
+.news-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: var(--transition);
+    position: relative;
+}
+
+.news-card:hover {
+    border-color: var(--border2);
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-lg);
+}
+
+.news-card.is-pinned {
+    border-color: rgba(0, 230, 118, 0.45);
+    box-shadow: 0 0 0 1px rgba(0, 230, 118, 0.12), var(--shadow);
+}
+
+.news-card-image {
+    width: 100%;
+    height: 175px;
+    object-fit: cover;
+    display: block;
+    border-bottom: 1px solid var(--border);
+}
+
+.news-card-body {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1;
+}
+
+.news-card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: var(--text3);
+}
+
+.news-meta-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.news-source-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text2);
+    font-weight: 600;
+    font-size: 0.78rem;
+}
+
+.news-source-badge.manual {
+    background: rgba(0, 230, 118, 0.14);
+    color: var(--primary-light);
+}
+
+.news-pin-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 6px;
+    background: rgba(0, 230, 118, 0.16);
+    color: var(--primary);
+    font-weight: 700;
+    font-size: 0.75rem;
+}
+
+.news-card-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    line-height: 1.38;
+    color: var(--text);
+}
+
+.news-card-title a {
+    color: inherit;
+}
+
+.news-card-title a:hover {
+    color: var(--primary);
+}
+
+.news-card-summary {
+    color: var(--text2);
+    font-size: 0.9rem;
+    line-height: 1.55;
+    flex: 1;
+}
+
+.news-badges-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.news-team-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.news-team-badge:hover {
+    border-color: var(--primary);
+    background: rgba(0, 230, 118, 0.08);
+}
+
+.news-team-badge img {
+    margin-right: 0 !important;
+}
+
+/* Цветные бейджи тегов */
+.news-tag-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+}
+
+.news-tag-injury {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.news-tag-suspension {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.news-tag-transfer {
+    background: rgba(59, 130, 246, 0.16);
+    color: #60a5fa;
+    border: 1px solid rgba(59, 130, 246, 0.35);
+}
+
+.news-tag-match {
+    background: rgba(16, 185, 129, 0.16);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.news-tag-general {
+    background: rgba(148, 163, 184, 0.14);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.news-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    margin-top: auto;
+}
+
+.news-read-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--primary);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.news-read-link:hover {
+    color: var(--primary-light);
+}
+
+.news-card-actions {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.news-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border2);
+    background: var(--bg-hover);
+    color: var(--text2);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+    font-family: inherit;
+}
+
+.news-icon-btn:hover {
+    border-color: var(--primary);
+    color: var(--text);
+}
+
+.news-icon-btn.pinned {
+    border-color: rgba(0, 230, 118, 0.5);
+    color: var(--primary);
+    background: rgba(0, 230, 118, 0.1);
+}
+
+.news-icon-btn.danger:hover {
+    border-color: var(--danger);
+    color: #fff;
+    background: var(--danger);
+}
+
+/* Модалка добавления заметки */
+.news-modal-checkboxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.news-check-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border2);
+    font-size: 0.85rem;
+    color: var(--text2);
+    cursor: pointer;
+    user-select: none;
+}
+
+.news-check-pill input {
+    accent-color: var(--primary);
+}
+
+.news-modal-textarea {
+    width: 100%;
+    min-height: 110px;
+    padding: 12px 14px;
+    background: var(--bg-input);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.92rem;
+    resize: vertical;
+}
+
+.news-modal-textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+}
+
+.news-banner-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+/* ─── Компактный раскрываемый блок новостей в карточке матча на /predict ─── */
+.match-news-box {
+    margin-top: 14px;
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, 0.02);
+    overflow: hidden;
+}
+
+.match-news-box summary {
+    padding: 11px 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text);
+    list-style: none;
+    user-select: none;
+    transition: background 0.2s ease;
+}
+
+.match-news-box summary::-webkit-details-marker {
+    display: none;
+}
+
+.match-news-box summary::after {
+    content: '▾';
+    margin-left: auto;
+    color: var(--text3);
+    transition: transform 0.2s ease;
+}
+
+.match-news-box[open] summary::after {
+    transform: rotate(180deg);
+}
+
+.match-news-box summary:hover {
+    background: rgba(0, 230, 118, 0.06);
+}
+
+.match-news-box summary i {
+    color: var(--primary);
+}
+
+.match-news-teams {
+    color: var(--text3);
+    font-weight: 400;
+    font-size: 0.82rem;
+}
+
+.match-news-list {
+    padding: 0 14px 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.match-news-item {
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.match-news-item:first-child {
+    border-top: none;
+}
+
+.match-news-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 0.76rem;
+    color: var(--text3);
+}
+
+.match-news-item-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text);
+}
+
+.match-news-item-title a:hover {
+    color: var(--primary);
+}
+
+.match-news-empty {
+    padding: 12px 0 4px;
+    color: var(--text3);
+    font-size: 0.85rem;
+    text-align: center;
+}
+
+.match-news-footer {
+    padding-top: 8px;
+    text-align: right;
+}
+
+.match-news-footer a {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+@media (max-width: 768px) {
+    .news-grid {
+        grid-template-columns: 1fr;
+    }
+    .news-filter-row select {
+        width: 100%;
+    }
+}

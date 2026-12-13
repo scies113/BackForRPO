@@ -26,6 +26,7 @@ type Deps struct {
 	Predict       handler.PredictService
 	Analysis      handler.PredictionAnalysisService
 	Audit         handler.AuditService
+	News          handler.NewsService
 	Authenticator middleware.Authenticator
 	Denier        middleware.DenialRecorder
 	Ready         func() error
@@ -60,6 +61,7 @@ func New(d Deps) *gin.Engine {
 	predictHandler := handler.NewPredictHandler(d.Predict)
 	analysisHandler := handler.NewPredictionAnalysisHandler(d.Analysis)
 	auditHandler := handler.NewAuditHandler(d.Audit)
+	newsHandler := handler.NewNewsHandler(d.News)
 
 	// Пробы для оркестратора.
 	engine.GET("/healthz", func(c *gin.Context) {
@@ -97,12 +99,24 @@ func New(d Deps) *gin.Engine {
 
 		secure.GET("/matches", matchHandler.List)
 		secure.GET("/matches/:id", matchHandler.Get)
+		secure.GET("/matches/:id/news", newsHandler.ListForMatch)
 
-		// Запись матчей и запуск прогнозов — только доверенные роли.
+		// Новости АПЛ: чтение для всех авторизованных, заметки/закрепление —
+		// admin/operator/analyst, удаление и принудительный RSS-синк — admin/operator.
+		secure.GET("/news", newsHandler.List)
+		secure.GET("/news/:id", newsHandler.Get)
+
+		// Запись матчей и ручных заметок — только доверенные роли.
 		writers := middleware.RequireRoles(d.Denier, "admin", "operator", "analyst")
 		secure.POST("/matches", writers, matchHandler.Create)
 		secure.PUT("/matches/:id", writers, matchHandler.Update)
 		secure.DELETE("/matches/:id", writers, matchHandler.Delete)
+		secure.POST("/news", writers, newsHandler.Create)
+		secure.PATCH("/news/:id/pin", writers, newsHandler.Pin)
+
+		newsManagers := middleware.RequireRoles(d.Denier, "admin", "operator")
+		secure.DELETE("/news/:id", newsManagers, newsHandler.Delete)
+		secure.POST("/news/sync", newsManagers, newsHandler.Sync)
 
 		predictors := middleware.RequireRoles(d.Denier, "admin", "analyst")
 		secure.POST("/predict/:id", predictors, predictHandler.GetPrediction)
@@ -134,6 +148,7 @@ func New(d Deps) *gin.Engine {
 	engine.StaticFile("/dashboard", "./frontend/dashboard.html")
 	engine.StaticFile("/matches", "./frontend/matches.html")
 	engine.StaticFile("/predict", "./frontend/predict.html")
+	engine.StaticFile("/news", "./frontend/news.html")
 	engine.StaticFile("/audit", "./frontend/audit.html")
 
 	engine.NoRoute(func(c *gin.Context) {

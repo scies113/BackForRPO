@@ -1,95 +1,268 @@
 basePath: /
 definitions:
-  BackendFootball_internal_model.AuditLog:
+  apperrors.AppError:
+    properties:
+      code:
+        $ref: '#/definitions/apperrors.Code'
+      details:
+        type: string
+      message:
+        type: string
+      status:
+        type: integer
+    type: object
+  apperrors.Code:
+    enum:
+    - INTERNAL_ERROR
+    - INVALID_INPUT
+    - UNAUTHORIZED
+    - FORBIDDEN
+    - NOT_FOUND
+    - TOO_MANY_REQUESTS
+    - INVALID_CREDENTIALS
+    - TOKEN_REQUIRED
+    - TOKEN_INVALID
+    - TOKEN_REVOKED
+    - MATCH_NOT_FOUND
+    - SAME_TEAMS
+    - INVALID_DATE
+    - USER_NOT_FOUND
+    - USER_EXISTS
+    - INVALID_ROLE
+    - PREDICTION_ERROR
+    - PREDICTION_FAILED
+    - NEWS_NOT_FOUND
+    - NEWS_EXISTS
+    type: string
+    x-enum-varnames:
+    - InternalError
+    - InvalidInput
+    - Unauthorized
+    - Forbidden
+    - NotFound
+    - TooManyRequests
+    - InvalidCredentials
+    - TokenRequired
+    - TokenInvalid
+    - TokenRevoked
+    - MatchNotFound
+    - SameTeams
+    - InvalidDate
+    - UserNotFound
+    - UserExists
+    - InvalidRole
+    - PredictionError
+    - PredictionFailed
+    - NewsNotFound
+    - NewsExists
+  dto.AdminRegisterRequest:
+    properties:
+      email:
+        maxLength: 100
+        type: string
+      password:
+        maxLength: 72
+        minLength: 8
+        type: string
+      role:
+        enum:
+        - admin
+        - operator
+        - analyst
+        - user
+        type: string
+      username:
+        maxLength: 32
+        minLength: 3
+        type: string
+    required:
+    - email
+    - password
+    - role
+    - username
+    type: object
+  dto.AuditListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/dto.AuditLogResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/dto.Pagination'
+    type: object
+  dto.AuditLogResponse:
     properties:
       action:
-        description: CREATE, UPDATE, DELETE, LOGIN
         type: string
-      createdAt:
+      detail:
         type: string
-      deletedAt:
-        $ref: '#/definitions/gorm.DeletedAt'
-      entity:
-        description: Match, User
-        type: string
-      entityID:
+      entity_id:
         type: integer
+      entity_type:
+        type: string
       id:
         type: integer
+      ip:
+        type: string
+      request_id:
+        type: string
+      success:
+        type: boolean
       timestamp:
         type: string
-      updatedAt:
+      user_agent:
         type: string
-      userID:
+      user_id:
         type: integer
-      userName:
-        description: Дублируем имя на случай удаления пользователя
+      user_name:
         type: string
     type: object
-  BackendFootball_internal_model.Match:
+  dto.AuthResponse:
     properties:
-      away_score:
-        type: integer
+      expires_at:
+        type: string
+      token:
+        type: string
+      user:
+        $ref: '#/definitions/dto.UserResponse'
+    type: object
+  dto.CreateMatchRequest:
+    properties:
+      away_team:
+        maxLength: 100
+        minLength: 2
+        type: string
+      home_team:
+        maxLength: 100
+        minLength: 2
+        type: string
+      match_date:
+        type: string
+    required:
+    - away_team
+    - home_team
+    - match_date
+    type: object
+  dto.CreateNewsRequest:
+    properties:
+      image_url:
+        maxLength: 1000
+        type: string
+      is_pinned:
+        type: boolean
+      published_at:
+        type: string
+      source:
+        maxLength: 100
+        type: string
+      summary:
+        maxLength: 4000
+        minLength: 3
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      teams:
+        items:
+          type: string
+        type: array
+      title:
+        maxLength: 300
+        minLength: 3
+        type: string
+      url:
+        maxLength: 1000
+        type: string
+    required:
+    - summary
+    - title
+    type: object
+  dto.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  dto.MatchListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/dto.MatchResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/dto.Pagination'
+    type: object
+  dto.MatchResponse:
+    properties:
       away_team:
         type: string
-      away_team_id:
-        type: integer
-      createdAt:
+      created_at:
         type: string
-      deletedAt:
-        $ref: '#/definitions/gorm.DeletedAt'
-      home_score:
-        type: integer
       home_team:
-        description: Для упрощения пока строкой
         type: string
-      home_team_id:
-        type: integer
       id:
         type: integer
       match_date:
         type: string
       prediction:
-        allOf:
-        - $ref: '#/definitions/BackendFootball_internal_model.Prediction'
-        description: Связь 1 к 1 с прогнозом
-      status:
-        description: scheduled, finished
-        type: string
-      updatedAt:
-        type: string
+        $ref: '#/definitions/dto.PredictionResponse'
     type: object
-  BackendFootball_internal_model.Prediction:
-    properties:
-      away_win_prob:
-        description: Вероятность победы гостей %
-        type: number
-      createdAt:
-        type: string
-      deletedAt:
-        $ref: '#/definitions/gorm.DeletedAt'
-      draw_prob:
-        description: Вероятность ничьей %
-        type: number
-      home_win_prob:
-        description: Вероятность победы хозяев %
-        type: number
-      id:
-        type: integer
-      is_accurate:
-        description: Сбылся ли прогноз (заполняется позже)
-        type: boolean
-      match_id:
-        type: integer
-      updatedAt:
-        type: string
-    type: object
-  BackendFootball_internal_service.AuditResponse:
+  dto.NewsListResponse:
     properties:
       data:
         items:
-          $ref: '#/definitions/BackendFootball_internal_model.AuditLog'
+          $ref: '#/definitions/dto.NewsResponse'
         type: array
+      pagination:
+        $ref: '#/definitions/dto.Pagination'
+    type: object
+  dto.NewsResponse:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: integer
+      id:
+        type: integer
+      image_url:
+        type: string
+      is_manual:
+        type: boolean
+      is_pinned:
+        type: boolean
+      published_at:
+        type: string
+      source:
+        type: string
+      summary:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      teams:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      url:
+        type: string
+    type: object
+  dto.NewsSyncResponse:
+    properties:
+      added:
+        type: integer
+      checked:
+        type: integer
+    type: object
+  dto.Pagination:
+    properties:
       limit:
         type: integer
       page:
@@ -99,86 +272,147 @@ definitions:
       total_pages:
         type: integer
     type: object
-  gorm.DeletedAt:
+  dto.PinNewsRequest:
     properties:
-      time:
-        type: string
-      valid:
-        description: Valid is true if Time is not NULL
+      is_pinned:
         type: boolean
+    type: object
+  dto.PredictionResponse:
+    properties:
+      away_win_prob:
+        type: number
+      created_at:
+        type: string
+      draw_prob:
+        type: number
+      home_win_prob:
+        type: number
+      is_accurate:
+        type: boolean
+      match_id:
+        type: integer
+    type: object
+  dto.PredictionResultResponse:
+    properties:
+      generated_at:
+        type: string
+      match_id:
+        type: integer
+      model_version:
+        type: string
+      prediction:
+        $ref: '#/definitions/dto.PredictionResponse'
+    type: object
+  dto.RegisterRequest:
+    properties:
+      email:
+        maxLength: 100
+        type: string
+      password:
+        maxLength: 72
+        minLength: 8
+        type: string
+      username:
+        maxLength: 32
+        minLength: 3
+        type: string
+    required:
+    - email
+    - password
+    - username
+    type: object
+  dto.UpdateMatchRequest:
+    properties:
+      away_team:
+        maxLength: 100
+        minLength: 2
+        type: string
+      home_team:
+        maxLength: 100
+        minLength: 2
+        type: string
+      match_date:
+        type: string
+    required:
+    - away_team
+    - home_team
+    - match_date
+    type: object
+  dto.UserResponse:
+    properties:
+      email:
+        type: string
+      id:
+        type: integer
+      role:
+        type: string
+      username:
+        type: string
     type: object
 host: localhost:8080
 info:
   contact: {}
-  description: REST API для веб-приложения "Футбол - статистика матчей"
+  description: |-
+    REST API сервиса статистики и прогнозирования футбольных матчей.
+    Аутентификация: JWT в заголовке Authorization либо в HttpOnly cookie token.
   title: Football Stats API
-  version: "2.0"
+  version: "3.0"
 paths:
-  /api/admin/register:
+  /api/admin/users:
     post:
       consumes:
       - application/json
-      description: Регистрация пользователя с указанной ролью (только для администратора)
+      description: |-
+        Создаёт учётную запись с указанной ролью. Доступно только admin.
+        Токен и cookie не выдаются: администратор создаёт пользователя, а не входит под ним.
       parameters:
       - description: Данные пользователя с ролью
         in: body
         name: input
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/dto.AdminRegisterRequest'
       produces:
       - application/json
       responses:
         "201":
-          description: Пользователь зарегистрирован
+          description: Created
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/dto.UserResponse'
         "400":
-          description: Ошибка валидации
+          description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
-        "401":
-          description: Не авторизован
-          schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
         "403":
-          description: Недостаточно прав
+          description: Forbidden
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
         "409":
-          description: Пользователь уже существует
+          description: Conflict
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
       security:
       - BearerAuth: []
-      summary: Регистрация пользователя с ролью (админ)
+      summary: Создание пользователя с ролью
       tags:
-      - auth
+      - admin
   /api/audit:
     get:
-      consumes:
-      - application/json
-      description: Получение записей журнала аудита с фильтрацией и пагинацией (только
-        для admin)
+      description: Постраничный журнал действий с фильтрацией. Доступно только admin.
       parameters:
       - description: Фильтр по ID пользователя
         in: query
         name: user_id
-        type: string
-      - description: Фильтр по действию (CREATE, UPDATE, DELETE, LOGIN, PREDICT)
+        type: integer
+      - description: Фильтр по действию (CREATE, UPDATE, DELETE, LOGIN, PREDICT, ...)
         in: query
         name: action
         type: string
-      - description: 'Дата начала (формат: 2006-01-02)'
+      - description: Дата с (YYYY-MM-DD)
         in: query
         name: date_from
         type: string
-      - description: 'Дата окончания (формат: 2006-01-02)'
+      - description: Дата по (YYYY-MM-DD)
         in: query
         name: date_to
         type: string
@@ -188,7 +422,7 @@ paths:
         name: page
         type: integer
       - default: 50
-        description: Количество записей на странице
+        description: Размер страницы (1..200)
         in: query
         name: limit
         type: integer
@@ -198,140 +432,145 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/BackendFootball_internal_service.AuditResponse'
-        "401":
-          description: Unauthorized
+            $ref: '#/definitions/dto.AuditListResponse'
+        "400":
+          description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
         "403":
           description: Forbidden
           schema:
-            additionalProperties: true
-            type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
       security:
       - BearerAuth: []
-      summary: Получение журнала аудита
+      summary: Журнал аудита
       tags:
       - audit
   /api/login:
     post:
       consumes:
       - application/json
-      description: Аутентификация пользователя по email и паролю
+      description: Проверяет учётные данные, выдаёт токен и устанавливает HttpOnly
+        cookie
       parameters:
       - description: Данные для входа
         in: body
         name: input
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/dto.LoginRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: Токен авторизации
+          description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/dto.AuthResponse'
         "400":
-          description: Ошибка валидации
+          description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
         "401":
-          description: Неверные учётные данные
+          description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
       summary: Вход в систему
       tags:
       - auth
   /api/logout:
     post:
-      description: Удаление JWT cookie для деавторизации
+      description: Отзывает текущую сессию на сервере и удаляет cookie
       produces:
       - application/json
       responses:
         "200":
-          description: Выход выполнен
+          description: OK
           schema:
-            additionalProperties: true
+            additionalProperties:
+              type: string
             type: object
+      security:
+      - BearerAuth: []
       summary: Выход из системы
       tags:
       - auth
   /api/matches:
     get:
-      description: Получение списка всех матчей с прогнозами
+      description: Постраничный список матчей с фильтрацией по команде, датам и признаку
+        «предстоящие»
+      parameters:
+      - default: 1
+        description: Номер страницы
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Размер страницы (1..100)
+        in: query
+        name: limit
+        type: integer
+      - description: Название команды (дома или в гостях)
+        in: query
+        name: team
+        type: string
+      - description: Дата с (YYYY-MM-DD)
+        in: query
+        name: date_from
+        type: string
+      - description: Дата по (YYYY-MM-DD)
+        in: query
+        name: date_to
+        type: string
+      - description: Только предстоящие матчи
+        in: query
+        name: upcoming
+        type: boolean
       produces:
       - application/json
       responses:
         "200":
-          description: Список матчей
+          description: OK
           schema:
-            items:
-              $ref: '#/definitions/BackendFootball_internal_model.Match'
-            type: array
-        "401":
-          description: Не авторизован
+            $ref: '#/definitions/dto.MatchListResponse'
+        "400":
+          description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
-        "500":
-          description: Внутренняя ошибка
-          schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
       security:
       - BearerAuth: []
-      summary: Получение всех матчей
+      summary: Список матчей
       tags:
       - matches
     post:
       consumes:
       - application/json
-      description: 'Создание нового матча (доступно: admin, operator)'
+      description: Создаёт матч. Доступно ролям admin, operator, analyst.
       parameters:
       - description: Данные матча
         in: body
         name: input
         required: true
         schema:
-          $ref: '#/definitions/BackendFootball_internal_model.Match'
+          $ref: '#/definitions/dto.CreateMatchRequest'
       produces:
       - application/json
       responses:
         "201":
-          description: Матч создан
+          description: Created
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/dto.MatchResponse'
         "400":
-          description: Ошибка валидации
+          description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
-        "401":
-          description: Не авторизован
-          schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
         "403":
-          description: Недостаточно прав
+          description: Forbidden
           schema:
-            additionalProperties: true
-            type: object
-        "500":
-          description: Внутренняя ошибка
-          schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
       security:
       - BearerAuth: []
       summary: Создание матча
@@ -339,7 +578,6 @@ paths:
       - matches
   /api/matches/{id}:
     delete:
-      description: 'Удаление матча по ID (доступно: admin, operator)'
       parameters:
       - description: ID матча
         in: path
@@ -350,37 +588,21 @@ paths:
       - application/json
       responses:
         "200":
-          description: Матч удалён
+          description: OK
           schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: Некорректный ID
-          schema:
-            additionalProperties: true
-            type: object
-        "401":
-          description: Не авторизован
-          schema:
-            additionalProperties: true
-            type: object
-        "403":
-          description: Недостаточно прав
-          schema:
-            additionalProperties: true
+            additionalProperties:
+              type: string
             type: object
         "404":
-          description: Матч не найден
+          description: Not Found
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
       security:
       - BearerAuth: []
       summary: Удаление матча
       tags:
       - matches
     get:
-      description: Получение информации о конкретном матче по его ID
       parameters:
       - description: ID матча
         in: path
@@ -391,103 +613,323 @@ paths:
       - application/json
       responses:
         "200":
-          description: Данные матча
+          description: OK
           schema:
-            $ref: '#/definitions/BackendFootball_internal_model.Match'
-        "400":
-          description: Некорректный ID
-          schema:
-            additionalProperties: true
-            type: object
-        "401":
-          description: Не авторизован
-          schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/dto.MatchResponse'
         "404":
-          description: Матч не найден
+          description: Not Found
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
       security:
       - BearerAuth: []
-      summary: Получение матча по ID
+      summary: Матч по идентификатору
       tags:
       - matches
     put:
       consumes:
       - application/json
-      description: 'Обновление данных матча по ID (доступно: admin, operator)'
+      description: Изменяет матч. Доступно ролям admin, operator, analyst.
       parameters:
       - description: ID матча
         in: path
         name: id
         required: true
         type: integer
-      - description: Обновлённые данные матча
+      - description: Новые данные матча
         in: body
         name: input
         required: true
         schema:
-          $ref: '#/definitions/BackendFootball_internal_model.Match'
+          $ref: '#/definitions/dto.UpdateMatchRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: Матч обновлён
+          description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/dto.MatchResponse'
         "400":
-          description: Ошибка валидации
+          description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
-        "401":
-          description: Не авторизован
-          schema:
-            additionalProperties: true
-            type: object
-        "403":
-          description: Недостаточно прав
-          schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
         "404":
-          description: Матч не найден
+          description: Not Found
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
       security:
       - BearerAuth: []
       summary: Обновление матча
       tags:
       - matches
-  /api/me:
+  /api/matches/{id}/news:
     get:
-      description: Возвращает данные авторизованного пользователя из JWT
+      description: Возвращает последние 5–10 новостей, в командах которых упоминаются
+        хозяева или гости указанного матча.
+      parameters:
+      - description: ID матча
+        in: path
+        name: id
+        required: true
+        type: integer
+      - default: 8
+        description: Количество новостей (1..20)
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
         "200":
-          description: Профиль пользователя
+          description: OK
           schema:
-            additionalProperties: true
-            type: object
-        "401":
-          description: Не авторизован
+            items:
+              $ref: '#/definitions/dto.NewsResponse'
+            type: array
+        "400":
+          description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
       security:
       - BearerAuth: []
-      summary: Получение профиля текущего пользователя
+      summary: Новости по командам матча
+      tags:
+      - news
+  /api/me:
+    get:
+      description: Возвращает данные пользователя по идентификатору из токена
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.UserResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+      security:
+      - BearerAuth: []
+      summary: Профиль текущего пользователя
       tags:
       - auth
+  /api/news:
+    get:
+      description: Постраничный список новостей с фильтрами по команде, тегу и текстовому
+        поиску. Закреплённые новости выводятся первыми.
+      parameters:
+      - default: 1
+        description: Номер страницы
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Размер страницы (1..100)
+        in: query
+        name: limit
+        type: integer
+      - description: Название команды АПЛ (например, Arsenal)
+        in: query
+        name: team
+        type: string
+      - description: Тег (injury, suspension, transfer, match, general)
+        in: query
+        name: tag
+        type: string
+      - description: Поиск по заголовку и описанию
+        in: query
+        name: search
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.NewsListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+      security:
+      - BearerAuth: []
+      summary: Список новостей АПЛ
+      tags:
+      - news
+    post:
+      consumes:
+      - application/json
+      description: Ручное добавление аналитической заметки. Доступно ролям admin,
+        operator, analyst.
+      parameters:
+      - description: Данные заметки
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateNewsRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.NewsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+      security:
+      - BearerAuth: []
+      summary: Создание аналитической заметки
+      tags:
+      - news
+  /api/news/{id}:
+    delete:
+      description: Удаляет новость по ID. Доступно ролям admin, operator.
+      parameters:
+      - description: ID новости
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+      security:
+      - BearerAuth: []
+      summary: Удаление новости
+      tags:
+      - news
+    get:
+      description: Возвращает одну новость АПЛ по её ID.
+      parameters:
+      - description: ID новости
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.NewsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+      security:
+      - BearerAuth: []
+      summary: Новость по идентификатору
+      tags:
+      - news
+  /api/news/{id}/pin:
+    patch:
+      consumes:
+      - application/json
+      description: Изменяет статус закрепления новости (при пустом теле переключает
+        текущее значение). Доступно ролям admin, operator, analyst.
+      parameters:
+      - description: ID новости
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Явный флаг закрепления
+        in: body
+        name: input
+        schema:
+          $ref: '#/definitions/dto.PinNewsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.NewsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+      security:
+      - BearerAuth: []
+      summary: Закрепить или открепить новость
+      tags:
+      - news
+  /api/news/sync:
+    post:
+      description: Запускает немедленный опрос настроенных RSS-лент АПЛ и возвращает
+        число добавленных и проверенных записей. Доступно ролям admin, operator.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.NewsSyncResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
+      security:
+      - BearerAuth: []
+      summary: Принудительная синхронизация RSS
+      tags:
+      - news
   /api/predict/{id}:
     post:
-      description: 'Получение прогноза результата матча от модуля ИИ (доступно: admin,
-        operator, analyst)'
+      description: Возвращает вероятности исходов. Результат кэшируется в БД.
       parameters:
       - description: ID матча
         in: path
@@ -498,65 +940,53 @@ paths:
       - application/json
       responses:
         "200":
-          description: Прогноз матча
+          description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/dto.PredictionResultResponse'
         "400":
-          description: Некорректный ID
+          description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
-        "401":
-          description: Не авторизован
-          schema:
-            additionalProperties: true
-            type: object
-        "403":
-          description: Недостаточно прав
-          schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
         "404":
-          description: Матч не найден
+          description: Not Found
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/apperrors.AppError'
       security:
       - BearerAuth: []
-      summary: Получение прогноза ИИ
+      summary: Прогноз исхода матча
       tags:
       - predictions
   /api/register:
     post:
       consumes:
       - application/json
-      description: Регистрация нового пользователя с ролью по умолчанию (user)
+      description: Создаёт пользователя с ролью user и выдаёт токен
       parameters:
       - description: Данные пользователя
         in: body
         name: input
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/dto.RegisterRequest'
       produces:
       - application/json
       responses:
         "201":
-          description: Пользователь зарегистрирован
+          description: Created
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/dto.AuthResponse'
         "400":
-          description: Ошибка валидации
+          description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
         "409":
-          description: Пользователь уже существует
+          description: Conflict
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/apperrors.AppError'
       summary: Регистрация пользователя
       tags:
       - auth

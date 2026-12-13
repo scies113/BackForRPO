@@ -81,6 +81,7 @@ func run() error {
 	predictionsRepo := repository.NewPredictionRepository(db)
 	auditRepo := repository.NewAuditRepository(db)
 	sessionsRepo := repository.NewSessionRepository(db)
+	newsRepo := repository.NewNewsRepository(db)
 	txManager := repository.NewTxManager(db)
 
 	auditService := service.NewAuditService(auditRepo)
@@ -89,6 +90,14 @@ func run() error {
 	matchService := service.NewMatchService(matchesRepo, auditService, txManager)
 	mlClient := ml.NewHTTPClient(cfg.ML)
 	predictService := service.NewPredictService(matchesRepo, predictionsRepo, auditService, txManager, mlClient)
+	newsWorker := service.NewNewsWorker(cfg.News, newsRepo)
+	newsService := service.NewNewsService(newsRepo, matchesRepo, auditService, txManager, newsWorker)
+
+	// Фоновый опрос RSS-лент: стартует немедленно в горутине, не блокируя HTTP,
+	// и останавливается при graceful shutdown.
+	workerCtx, workerCancel := context.WithCancel(context.Background())
+	defer workerCancel()
+	newsWorker.Start(workerCtx)
 
 	engine := router.New(router.Deps{
 		Config:        cfg,
@@ -97,6 +106,7 @@ func run() error {
 		Predict:       predictService,
 		Analysis:      service.NewPredictionAnalysis(matchesRepo, mlClient),
 		Audit:         auditService,
+		News:          newsService,
 		Authenticator: authService,
 		Denier:        auditService,
 		Ready: func() error {

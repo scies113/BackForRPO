@@ -72,6 +72,18 @@ const Auth = {
         return ['admin', 'analyst'].includes(this.user.role);
     },
 
+    // Создание заметок и закрепление новостей: admin, operator, analyst
+    canWriteNews() {
+        if (!this.user) return false;
+        return ['admin', 'operator', 'analyst'].includes(this.user.role);
+    },
+
+    // Удаление новостей и принудительный RSS-синк: admin, operator
+    canManageNews() {
+        if (!this.user) return false;
+        return ['admin', 'operator'].includes(this.user.role);
+    },
+
     // ─── Обновление навигации (Header) ───
     updateNav() {
         const navActions = document.querySelector('.nav-actions');

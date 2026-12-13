@@ -43,3 +43,14 @@ type PredictionAnalysisService interface {
 type AuditService interface {
 	List(ctx context.Context, f dto.AuditFilter) (dto.AuditListResponse, error)
 }
+
+// NewsService — контракт сервиса новостного агрегатора АПЛ.
+type NewsService interface {
+	List(ctx context.Context, f dto.NewsFilter) (dto.NewsListResponse, error)
+	Get(ctx context.Context, id uint) (*model.News, error)
+	ListForMatch(ctx context.Context, matchID uint, limit int) ([]model.News, error)
+	CreateManual(ctx context.Context, req dto.CreateNewsRequest, actor dto.Actor) (*model.News, error)
+	SetPin(ctx context.Context, id uint, pinned *bool, actor dto.Actor) (*model.News, error)
+	Delete(ctx context.Context, id uint, actor dto.Actor) error
+	SyncNow(ctx context.Context, actor dto.Actor) (dto.NewsSyncResponse, []model.News, error)
+}
